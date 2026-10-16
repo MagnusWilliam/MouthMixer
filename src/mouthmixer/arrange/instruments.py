@@ -124,8 +124,26 @@ KIT_VARIANTS = {
     # a dry, tight disco kit (School Days' four on the floor)
     "kit:disco": ("kit:unruly", {38: {"src": "Frankensnare/Programs/11-14x8birch.sfz", "key": 38, "max_len": 0.3}}, "disco"),
 }
+def kit_from_choice(path: Path) -> dict:
+    """Parts for a kit chosen and toned piece by piece against a reference (kick 36, snare 38, closed hat 42)."""
+    import json
+
+    ch = json.loads(Path(path).read_text())
+    out = {}
+    for piece, gm in (("kick", 36), ("snare", 38), ("hh", 42)):
+        if piece in ch:
+            c = ch[piece]
+            out[gm] = {"src": c["src"], "key": c["key"], "cc": {int(k): v for k, v in (c["cc"] or {}).items()} or None,
+                       "curve": c["curve"]}
+    return out
+
+
 for _k, (_base, _parts, _fx) in KIT_VARIANTS.items():
     KITS[_k] = dict(KITS[_base], parts={**KITS[_base].get("parts", {}), **_parts}, bus=_fx)
+# Kits matched piece by piece to a reference (assets/tone/<name>_drums.json): "kit:cyn" = Color Your Night's
+for _f in (Path(__file__).resolve().parents[3] / "assets" / "tone").glob("*_drums.json"):
+    KITS["kit:" + _f.stem[:-6]] = dict(KITS["kit:unruly"], parts={**KITS["kit:unruly"]["parts"], **kit_from_choice(_f)},
+                                        bus=None)
 # GM percussion notes for the hand percussion kit (VCSL, CC0).
 VCSL = "VCSL"
 PERC = {
@@ -326,23 +344,34 @@ def sfx(key: str, notes_sec, total_sec: float, rng) -> np.ndarray:
 
 
 def available(key: str) -> bool:
+    key = key.split("@", 1)[0]
     if key in SYNTH_KEYS or key in SFX:
         return True
     return instrument(key) is not None
 
 
 def handles(key: str) -> bool:
+    key = key.split("@", 1)[0]
     return key in SAMPLED or key in KITS or key in SYNTH_KEYS or key in SFX
 
 
 def fallback(key: str) -> str:
+    key = key.split("@", 1)[0]
     if key in SYNTH_KEYS or key in SFX:
         return key
     return (SAMPLED.get(key) or KITS.get(key))["gm"]
 
 
 def render(key: str, notes_sec: list[tuple[float, float, int, int]], total_sec: float, rng) -> np.ndarray:
-    """notes_sec: (start s, length s, key, velocity). Returns (2, n) float32 with the instrument's own effects."""
+    """notes_sec: (start s, length s, key, velocity). Returns (2, n) float32 with the instrument's own effects.
+    `base@name`: the base instrument through the tone curve fitted to a reference (arrange/tone.py)."""
+    if "@" in key:
+        from . import tone
+
+        base, name = key.split("@", 1)
+        x = render(base, notes_sec, total_sec, rng)
+        g = tone.curve(name, base)
+        return tone.apply(x, g) if g else x
     if key in SFX:
         return sfx(key, notes_sec, total_sec, rng)
     if key in SYNTH_KEYS:
@@ -384,8 +413,9 @@ def _part_instrument(src: str | None, base_src, cc: dict | None):
 
 def render_kit(key: str, inst, notes_sec, total_sec: float, rng) -> np.ndarray:
     """A kit: GM notes through the kit's map; notes with a part of their own (another library's snare, the open
-    hat with its CC up) render through that part, an open hat cut short by the next closed or pedal hat; then
-    the kit's bus character."""
+    hat with its CC up) render through that part, an open hat cut short by the next closed or pedal hat, through
+    the part's tone curve if it has one (fitted to a reference's drum, arrange/tone.py); then the kit's bus.
+    `parts` may also hold every piece (a kit built piece by piece from analysed references)."""
     spec = KITS[key]
     mp, parts = spec["map"], spec.get("parts", {})
     main = [(s, l, mp.get(int(p), int(p)) if mp else int(p), v) for s, l, p, v in notes_sec if int(p) not in parts]
@@ -396,7 +426,10 @@ def render_kit(key: str, inst, notes_sec, total_sec: float, rng) -> np.ndarray:
         if not mine or pi is None:
             continue
         stops = sorted(s for s, _, p, _ in notes_sec if int(p) in part.get("choked_by", ()))
+        buf = np.zeros_like(out) if part.get("curve") else out  # a part with a tone curve renders on its own
         for s, l, k, v in mine:
+            if s >= total_sec - 0.01:
+                continue
             x = sampler.render_kit(pi, [(0.0, l, k, v)], min(total_sec - s, 4.0), rng)
             if part.get("max_len"):  # a swapped snare's ring stops where a drummer's would
                 c = int(part["max_len"] * SR)
@@ -411,9 +444,13 @@ def render_kit(key: str, inst, notes_sec, total_sec: float, rng) -> np.ndarray:
                 x[:, cut:cut + f] *= np.linspace(1, 0, f)
                 x[:, cut + f:] = 0
             a = int(s * SR)
-            m = min(x.shape[1], out.shape[1] - a)
+            m = min(x.shape[1], buf.shape[1] - a)
             if m > 0:
-                out[:, a:a + m] += x[:, :m]
+                buf[:, a:a + m] += x[:, :m]
+        if part.get("curve"):
+            from . import tone
+
+            out += tone.apply(buf, part["curve"])[:, : out.shape[1]]
     return kit_bus(spec.get("bus"), out)
 
 

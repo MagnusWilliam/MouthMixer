@@ -133,6 +133,17 @@ def shuffle(notes: list, amount: float = 0.66) -> list:
     return out
 
 
+def toned(base: str, name: str) -> str:
+    """The instrument key for `base` played through the tone curve `name` (arrange/tone.py), registered so ranges
+    and families resolve like the base's."""
+    from ..arrange.styles import INSTRUMENTS
+
+    key = f"{base}@{name}"
+    if key not in INSTRUMENTS and base in INSTRUMENTS:
+        INSTRUMENTS[key] = INSTRUMENTS[base]
+    return key
+
+
 def humanise(notes: list, rng, vel_sd: float = 5.0) -> list:
     return [(s, l_, p, int(np.clip(v + rng.normal(0, vel_sd), 1, 127))) for s, l_, p, v in notes]
 
@@ -279,9 +290,10 @@ def bass(plan: Plan, styles: dict, lo: int = 28, legato: float = 0.85, rng=None)
 # --------------------------------------------------------------------------------------------------
 
 def comp(plan: Plan, styles: dict, lo: int = 55, hi: int = 76, size: int = 4, vel: int = 80, left_hand: bool = False,
-         short: float = 0.22, rng=None) -> list:
+         short: float = 0.22, rng=None, pedal: bool = False) -> list:
     """Chords on a rhythm: 'x' a hit held to the next one (or its holds), 'X' accented, 's' a short stab, 'm' a
-    muted chop (guitar), '.' rest. `left_hand`: a piano's root and fifth low on each bar's first hit."""
+    muted chop (guitar), '.' rest. `left_hand`: a piano's root and fifth low on each bar's first hit. `pedal`: held
+    chords ring a little past the next one (a pianist's sustain pedal) instead of stopping short of it."""
     rng = rng or np.random.default_rng(0)
     notes, prev = [], None
     for s in plan.secs:
@@ -297,7 +309,7 @@ def comp(plan: Plan, styles: dict, lo: int = 55, hi: int = 76, size: int = 4, ve
                 if c == "m":
                     notes += [(beat, 0.07, p, 34) for p in v[-3:]]
                     continue
-                ln = short if c == "s" else length * 0.92
+                ln = short if c == "s" else (length + 0.12 if pedal else length * 0.92)
                 vv = vel + (14 if c == "X" else 0) + (4 if abs(beat % 1) < 1e-3 else 0)
                 for k, p in enumerate(v):
                     notes.append((beat + k * 0.012 * (1 if c != "s" else 0.3), ln, p, vv - 2 * k))
@@ -449,13 +461,14 @@ def fit(notes: list, plan: Plan) -> list:
     return out
 
 
-def lengthen(notes: list, max_gap: float = 0.5) -> list:
-    """Legato for a held lead: each note runs into the next unless there is a rest longer than `max_gap`."""
+def lengthen(notes: list, max_gap: float = 0.5, overlap: float = -0.03) -> list:
+    """Legato for a held lead: each note runs into the next unless there is a rest longer than `max_gap`;
+    `overlap` > 0 lets it ring over the next note's start (keys with the pedal down)."""
     notes = sorted(notes)
     out = []
     for i, (s, l_, p, v) in enumerate(notes):
         if i + 1 < len(notes) and notes[i + 1][0] - (s + l_) <= max_gap:
-            l_ = max(l_, notes[i + 1][0] - s - 0.03)
+            l_ = max(l_, notes[i + 1][0] - s + overlap)
         out.append((s, l_, p, v))
     return out
 

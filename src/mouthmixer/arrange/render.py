@@ -224,7 +224,10 @@ def _fx(track: Track, pack: dict, bpm: float):
 
     role = track.role
     fx = []
-    if role == "bass":
+    toned = "@" in track.instrument  # tone fitted to a reference (arrange/tone.py): no colour on top
+    if role == "bass" and toned:
+        fx += [Compressor(threshold_db=-20, ratio=3, attack_ms=10, release_ms=120)]
+    elif role == "bass":
         fx += [LowpassFilter(5000), Compressor(threshold_db=-20, ratio=4, attack_ms=5, release_ms=120),
                Distortion(drive_db=6 if pack.get("drive") else 3), Gain(-4)]  # harmonics so phones hear it
     elif role == "drums":
@@ -235,9 +238,9 @@ def _fx(track: Track, pack: dict, bpm: float):
         hp = {"lead": 160, "comp": 140, "pad": 220, "arp": 300, "counter": 180}.get(role, 150)
         fx += [HighpassFilter(hp), Compressor(threshold_db=-18, ratio=2.5, attack_ms=12, release_ms=150)]
         # Carve room for the melody (docs/ARRANGING.md R2.3): harmony layers dip where the ear listens.
-        if role in ("comp", "pad", "arp", "riff", "counter"):
+        if role in ("comp", "pad", "arp", "riff", "counter") and not toned:
             fx += [PeakFilter(cutoff_frequency_hz=2500, gain_db=-3.0, q=0.7)]
-        if role in ("comp", "pad", "arp", "riff") and track.instrument.startswith(("sfz:", "synth:")):
+        if role in ("comp", "pad", "arp", "riff") and track.instrument.startswith(("sfz:", "synth:")) and not toned:
             # sampled keys, organ and strings are fuller than the GM ones: keep 250-500 Hz from going boxy
             # (references keep it near -9 dB of the energy; REFERENCE_ANALYSIS §3)
             fx += [PeakFilter(cutoff_frequency_hz=320, gain_db=-3.0, q=0.9)]
