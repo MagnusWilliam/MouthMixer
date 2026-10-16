@@ -21,6 +21,9 @@ ORGANS = {
     "gospel": {"drawbars": "888800000", "perc": 0, "click": 0.3, "drive": 0.25, "leslie": "fast"},
     "rock": {"drawbars": "888888888", "perc": 0, "click": 0.4, "drive": 0.55, "leslie": "fast"},
     "soft": {"drawbars": "806000000", "perc": 0, "click": 0.15, "drive": 0.05, "leslie": "slow"},
+    # Color Your Night's lead organ, read off its stem: the 8' fundamental, 4' and 2 2/3' strong, a touch of 2';
+    # no 16' (no sub-octave), little drive, the slow Leslie wobble
+    "cyn": {"drawbars": "008760300", "perc": 0, "click": 0.2, "drive": 0.05, "leslie": "slow"},
 }
 
 

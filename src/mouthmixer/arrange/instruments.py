@@ -134,7 +134,7 @@ def kit_from_choice(path: Path) -> dict:
         if piece in ch:
             c = ch[piece]
             out[gm] = {"src": c["src"], "key": c["key"], "cc": {int(k): v for k, v in (c["cc"] or {}).items()} or None,
-                       "curve": c["curve"]}
+                       "curve": c["curve"], **({"env": c["env"]} if c.get("env") else {})}
     return out
 
 
@@ -431,6 +431,10 @@ def render_kit(key: str, inst, notes_sec, total_sec: float, rng) -> np.ndarray:
             if s >= total_sec - 0.01:
                 continue
             x = sampler.render_kit(pi, [(0.0, l, k, v)], min(total_sec - s, 4.0), rng)
+            if part.get("env"):  # the hit's level over its first moments, shaped to a reference's (gain per 2 ms)
+                env = np.asarray(part["env"], dtype=np.float32)
+                g = np.interp(np.arange(x.shape[1]), np.arange(len(env)) * 0.002 * SR, env, right=float(env[-1]))
+                x = x * g[None, :].astype(np.float32)
             if part.get("max_len"):  # a swapped snare's ring stops where a drummer's would
                 c = int(part["max_len"] * SR)
                 if c < x.shape[1]:
