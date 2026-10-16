@@ -98,6 +98,23 @@ def retune(notes: list[dict], C: np.ndarray, ratio_db: float = 3.0) -> list[dict
     return out
 
 
+def in_key(notes: list[dict], C: np.ndarray, scale_pcs: set[int], chord_pcs_at, strong_db: float = -10.0) -> list[dict]:
+    """Drop a note whose pitch class is in neither the song's scale nor the chord sounding then, unless the stem
+    sounds it strongly (within `strong_db` of the loudest pitch in those frames): those are bleed from other parts,
+    which the transcriber hears as off-key notes. `chord_pcs_at(seconds)` -> set of pitch classes."""
+    out = []
+    for n in notes:
+        pc = n["pitch"] % 12
+        if pc in scale_pcs or pc in chord_pcs_at(n["t"] + min(0.05, n["dur"] / 2)):
+            out.append(n)
+            continue
+        b = n["pitch"] - LO
+        a, e = _fr(n["t"]), max(_fr(n["t"] + n["dur"]), _fr(n["t"]) + 1)
+        if 0 <= b < C.shape[0] and (C[b, a:e] - C[:, a:e].max(axis=0)).mean() > strong_db:
+            out.append(n)
+    return out
+
+
 def snap(notes: list[dict], x: np.ndarray, window: float = 0.04) -> list[dict]:
     """Note starts move to the stem's nearest attack within `window` seconds."""
     import librosa

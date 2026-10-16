@@ -23,7 +23,7 @@ ORGANS = {
     "soft": {"drawbars": "806000000", "perc": 0, "click": 0.15, "drive": 0.05, "leslie": "slow"},
     # Color Your Night's lead organ, read off its stem: the 8' fundamental, 4' and 2 2/3' strong, a touch of 2';
     # no 16' (no sub-octave), little drive, the slow Leslie wobble
-    "cyn": {"drawbars": "008760300", "perc": 0, "click": 0.2, "drive": 0.05, "leslie": "slow"},
+    "cyn": {"drawbars": "008760300", "perc": 0, "click": 0.2, "drive": 0.05, "leslie": {"rate": 4.7, "depth": 0.9, "spread": 0.4, "tremolo": 0.25}},
 }
 
 
@@ -64,7 +64,11 @@ def organ(notes, total_sec: float, preset: str = "jazz", rng=None) -> np.ndarray
     if p["drive"]:
         g = 1 + 6 * p["drive"]
         dry = np.tanh(g * dry) / np.tanh(g)
-    return (0.5 * leslie(dry, p["leslie"])).astype(np.float32)
+    out = 0.5 * leslie(dry, p["leslie"])
+    if isinstance(p["leslie"], dict) and p["leslie"].get("tremolo"):  # an extra level pulse at the rotor's rate
+        t = np.arange(out.shape[1]) / SR
+        out = out * (1 - p["leslie"]["tremolo"] * (1 + np.sin(2 * np.pi * p["leslie"]["rate"] * t)) / 2)
+    return out.astype(np.float32)
 
 
 def _vary_delay(x: np.ndarray, depth_s: float, rate_hz: float, phase: float = 0.0) -> np.ndarray:
@@ -76,19 +80,26 @@ def _vary_delay(x: np.ndarray, depth_s: float, rate_hz: float, phase: float = 0.
     return x[i0] * (1 - fr) + x[np.minimum(i0 + 1, len(x) - 1)] * fr
 
 
-def leslie(x: np.ndarray, speed: str = "slow") -> np.ndarray:
+def leslie(x: np.ndarray, speed="slow") -> np.ndarray:
     """Rotary speaker: the signal split at 800 Hz into horn (fast) and drum (slower), each with a pitch
-    wobble (Doppler) and amplitude wobble, left and right a quarter turn apart."""
+    wobble (Doppler) and amplitude wobble, left and right a quarter turn apart. `speed`: "slow", "fast", or
+    {"rate": Hz, "depth": 0-1} measured off a reference (Color Your Night's organ: 4.7 Hz, 16.5 dB deep)."""
     from scipy.signal import butter, sosfilt
 
-    horn_hz, drum_hz = (6.7, 5.9) if speed == "fast" else (0.8, 0.7)
+    depth_hi, depth_lo, spread = 0.35, 0.15, np.pi / 2
+    if isinstance(speed, dict):
+        spread = speed.get("spread", spread)
+        horn_hz = drum_hz = speed["rate"]  # one steady pulse, as measured
+        depth_hi = depth_lo = speed["depth"]
+    else:
+        horn_hz, drum_hz = (6.7, 5.9) if speed == "fast" else (0.8, 0.7)
     lo = sosfilt(butter(2, 800, "low", fs=SR, output="sos"), x)
     hi = x - lo
     out = []
-    for ph in (0.0, np.pi / 2):
+    for ph in (0.0, spread):
         t = np.arange(len(x)) / SR
-        h = _vary_delay(hi, 0.0004, horn_hz, ph) * (1 - 0.35 * (1 + np.sin(2 * np.pi * horn_hz * t + ph)) / 2)
-        d = _vary_delay(lo, 0.0002, drum_hz, ph) * (1 - 0.15 * (1 + np.sin(2 * np.pi * drum_hz * t + ph)) / 2)
+        h = _vary_delay(hi, 0.0004, horn_hz, ph) * (1 - depth_hi * (1 + np.sin(2 * np.pi * horn_hz * t + ph)) / 2)
+        d = _vary_delay(lo, 0.0002, drum_hz, ph) * (1 - depth_lo * (1 + np.sin(2 * np.pi * drum_hz * t + ph)) / 2)
         out.append(h + d)
     return np.stack(out)
 

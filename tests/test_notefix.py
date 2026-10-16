@@ -60,3 +60,28 @@ def test_voice_guide_follows_a_glide_and_drops_octave_errors():
     assert y.shape == (n,) and np.isfinite(y).all() and np.abs(y).max() > 0.1
     ns = VL.notes(m)
     assert ns and abs(ns[-1]["pitch"] - 64) <= 1
+
+
+def test_in_key_drops_weak_off_key_bleed_but_keeps_real_notes():
+    n = SR * 2
+    x = _tone(60, 0.2, 1.8, n) + _tone(66, 0.2, 1.8, n, amp=0.01)  # C4 loud; a faint F#4 (bleed)
+    C = NF.cqt_db(x)
+    notes = [{"t": 0.3, "dur": 1.0, "pitch": 60}, {"t": 0.3, "dur": 1.0, "pitch": 66}]
+    scale = {0, 2, 4, 5, 7, 9, 11}
+    kept = NF.in_key(notes, C, scale, lambda t: {0, 4, 7})
+    assert [k["pitch"] for k in kept] == [60]
+    loud = _tone(66, 0.2, 1.8, n, amp=0.5)
+    assert NF.in_key([{"t": 0.3, "dur": 1.0, "pitch": 66}], NF.cqt_db(loud), scale, lambda t: set())  # clearly played
+    assert NF.in_key([{"t": 0.3, "dur": 1.0, "pitch": 66}], C, scale, lambda t: {6})  # in the chord: kept
+
+
+def test_measured_leslie_pulses_at_its_rate():
+    from scipy.signal import welch
+
+    from mouthmixer.arrange import synths as SY
+
+    x = SY.organ([(0.0, 3.0, 62, 100)], 3.2, "cyn").mean(axis=0)
+    env = np.abs(x[: int(3.0 * SR)]).reshape(-1, 441).max(axis=1)  # every 10 ms
+    f, p = welch(env - env.mean(), fs=100, nperseg=128)
+    assert abs(f[np.argmax(p * (f > 1))] - 4.7) < 0.8
+    assert 20 * np.log10(np.percentile(env[20:], 90) / np.percentile(env[20:], 10)) > 8
