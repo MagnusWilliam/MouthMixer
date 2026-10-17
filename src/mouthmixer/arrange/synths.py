@@ -130,6 +130,10 @@ SYNTHS = {
     # a soft sing-along guide voice: mostly sine, a little filtered saw, a slow attack, gliding between notes
     "guide": {"waves": [("sine", 0, 0, 1.0), ("saw", 0, 0, 0.18)], "cutoff": 1400, "res": 0.0, "env_amt": 0.2,
               "adsr": (0.04, 0.2, 0.9, 0.12), "glide": 0.07, "vib": 10},
+    # a suggested vocal line in a song's demo: the guide voice with a singer's presence (the buzz of the glottal
+    # source, ~1-4 kHz) and vibrato, so it reads as the melody over a full band (the plain guide was "buried")
+    "vocal_guide": {"waves": [("sine", 0, 0, 0.8), ("saw", 0, 0, 0.5), ("saw", 0, 4, 0.2)], "cutoff": 3200, "res": 0.25,
+                    "env_amt": 0.15, "adsr": (0.05, 0.2, 0.9, 0.15), "glide": 0.06, "vib": 18},
     "fm_bass": {"fm": (1.0, 4.5, 0.10, 0.9), "adsr": (0.002, 0.35, 0.55, 0.06), "glide": 0.0, "vib": 0},
     "fm_pad": {"fm": (2.0, 1.4, 1.2, 0.5), "detune": 9, "adsr": (0.45, 0.9, 0.8, 1.1), "glide": 0.0, "vib": 6,
                "wide": True},

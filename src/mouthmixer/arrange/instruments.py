@@ -89,6 +89,9 @@ SAMPLED: dict[str, dict] = {
                        "range": (40, 88)},
     "sfz:hollow": {"src": "BlackAndGreen/Programs/04-green_twang.sfz", "gm": "clean_guitar", "family": "guitar",
                    "range": (40, 86)},
+    # the same hollowbody with no drive in its chain: Color Your Night's guitar is clean (the drive read as "fuzzy")
+    "sfz:hollow_dry": {"src": "BlackAndGreen/Programs/04-green_twang.sfz", "gm": "clean_guitar", "family": "guitar",
+                       "range": (40, 86)},
     "sfz:gtr_black": {"src": "BlackAndGreen/Programs/07-black_twang.sfz", "gm": "clean_guitar", "family": "guitar",
                       "range": (40, 86)},
     "sfz:gtr_combo": {"src": "BlackAndGreen/Programs/10-combo_twang.sfz", "gm": "clean_guitar", "family": "guitar",
@@ -422,7 +425,7 @@ def sfx(key: str, notes_sec, total_sec: float, rng) -> np.ndarray:
     return out
 
 
-MODES = ("gtr:", "legato:")  # playing modes on top of an instrument (see render)
+MODES = ("gtr:", "gtrm:", "legato:")  # playing modes on top of an instrument (see render)
 
 
 def _base(key: str) -> str:
@@ -432,11 +435,13 @@ def _base(key: str) -> str:
     return key
 
 
-def play_guitar(key: str, notes_sec, total_sec: float, rng, damp: float = 0.03, letgo: float = 0.12) -> np.ndarray:
+def play_guitar(key: str, notes_sec, total_sec: float, rng, damp: float = 0.03, letgo: float = 0.12,
+                wide: bool = True) -> np.ndarray:
     """A strummed electric, played like one (arrange/guitar.py, Color Your Night's guitar measured): notes starting
     together are one strum, its strings swept low to high ~6 ms apart; each strum gets the pick's click; the next
     strum damps the last in `damp` s (ringing over it hid the new attack), a chord let go fades in `letgo` s (a sample's
-    own release stopped dead); the part is widened."""
+    own release stopped dead); the part is widened (`wide`; Color Your Night's intro guitar is wide, its verse guitar
+    nearly mono, and a widener on a mono part sounds phasey)."""
     from . import guitar as GT
 
     n_total = int(total_sec * SR)
@@ -469,7 +474,7 @@ def play_guitar(key: str, notes_sec, total_sec: float, rng, damp: float = 0.03, 
         a = int(t0 * SR)
         m = min(buf.shape[1], n_total - a)
         out[:, a:a + m] += buf[:, :m]
-    return GT.widen(out)
+    return GT.widen(out) if wide else np.stack([out.mean(axis=0)] * 2).astype(np.float32)
 
 
 def available(key: str) -> bool:
@@ -494,10 +499,12 @@ def fallback(key: str) -> str:
 def render(key: str, notes_sec: list[tuple[float, float, int, int]], total_sec: float, rng) -> np.ndarray:
     """notes_sec: (start s, length s, key, velocity). Returns (2, n) float32 with the instrument's own effects.
     `base@name`: the base instrument through the tone curve fitted to a reference (arrange/tone.py).
-    `gtr:<key>`: strummed like a guitar (`play_guitar`). `legato:<key>`: notes that touch (gap <= 20 ms) are slurred,
+    `gtr:<key>` / `gtrm:<key>`: strummed like a guitar (`play_guitar`), widened / mono. `legato:<key>`: notes that touch (gap <= 20 ms) are slurred,
     the rest tongued / bowed afresh (arrange/legato.py)."""
     if key.startswith("gtr:"):
         return play_guitar(key[4:], notes_sec, total_sec, rng)
+    if key.startswith("gtrm:"):
+        return play_guitar(key[5:], notes_sec, total_sec, rng, wide=False)
     if key.startswith("legato:"):
         from . import legato
 
@@ -687,6 +694,8 @@ def post_fx(key: str, x: np.ndarray, rng) -> np.ndarray:
         x = Pedalboard([HighpassFilter(90), Gain(6), Distortion(drive_db=22), LowpassFilter(5200),
                         PeakFilter(cutoff_frequency_hz=750, gain_db=3, q=0.8), PeakFilter(cutoff_frequency_hz=2800, gain_db=-2, q=1.2),
                         Gain(-14)])(x, SR)
+    elif key == "sfz:hollow_dry":
+        x = Pedalboard([HighpassFilter(100), PeakFilter(cutoff_frequency_hz=2600, gain_db=2, q=0.9)])(x, SR)
     elif key in ("sfz:egtr_clean", "sfz:hollow", "sfz:hollow_stac"):
         x = Pedalboard([HighpassFilter(100), Distortion(drive_db=3), Gain(-2),
                         PeakFilter(cutoff_frequency_hz=2600, gain_db=2, q=0.9)])(x, SR)

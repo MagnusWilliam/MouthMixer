@@ -385,3 +385,11 @@ flute (slurred / tongued), and the guitar through `gtr:` (play_guitar). Lessons 
   electric piano at Bb3 had no 1-4 kHz presence (the critic: "the melody is buried"); at Bb4-F5 it sits right.
 - Compound instrument keys (`gtr:`, `legato:`, `@curve`) must be registered (`refkit.register`, done by
   `refsongs.T`) so the critic and MIDI export know their ranges.
+- **Keep every tagged layer its own part** (round 17): Color Your Night's keyboards are three layers (acoustic back,
+  FM electric-piano melody, a quiet high acoustic layer ~17 dB down). Folding the third into the melody made it "all
+  over the place"; lone high notes are that layer, not strays to delete.
+- **Guitar: clean, mono where the reference is mono, and never stamp the reference's envelope onto held chords**:
+  following its level at 40 ms copied its muted chops onto sustained notes ("chopped into segments"); 0.5 s keeps the
+  dynamics only. `sfz:hollow_dry` (no drive), `gtrm:` (mono).
+- **Every song: an instrumental take and a suggested-vocal take** (`synth:vocal_guide` sings the melody in a singer's
+  range as the "lead"; the lead instrument doubles it quietly).

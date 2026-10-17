@@ -239,9 +239,12 @@ def paint_the_city(variant: str = "A", seed: int = 2):
     # velocity-layered kit and put the hats ~25 dB down: the mix lost its top (centroid 3.4 kHz vs the reference's 5.5)
     hats = {K.DRUM["hat"], K.DRUM["open"], K.DRUM["pedal"]}
     drums = [(s_, l_, k_, min(127, v_ + 22)) if k_ in hats else (s_, l_, k_, v_) for s_, l_, k_, v_ in drums]
+    # the open hat rings until the next closed hat chokes it (it was cut 0.2 beats in: "the longer hi-hat hits get
+    # cut off too quickly")
+    drums = [(s_, 0.75, k_, v_) if k_ == K.DRUM["open"] else (s_, l_, k_, v_) for s_, l_, k_, v_ in drums]
     busy_p = ["R..R.ROR.RO.R.R.", "R..R.RRO.R5.R.OA"]
     busy = {1: busy_p, 2: busy_p, 3: busy_p}
-    bass_v, _ = K.bass(plan, busy, lo=29, legato=0.45, rng=rng)
+    bass_v, _ = K.bass(plan, busy, lo=29, legato=0.7, rng=rng)  # held a little longer (the user: cut off too quick)
     bass_c, _ = K.bass(plan, {3: ["R...R..5R...R.O.", "R...R..5R..OR..A"]}, lo=27, legato=0.8, rng=rng)
     bass = [n for n in bass_v if plan.sec_at(int(n[0] // 4)).kind not in ("chorus", "break")] + \
            [n for n in bass_c if plan.sec_at(int(n[0] // 4)).kind == "chorus"]
@@ -281,20 +284,35 @@ def paint_the_city(variant: str = "A", seed: int = 2):
     guitar = [n for n in K.comp(plan, {2: ["..x...x...x..x..", "..x...x.x.x....."], 3: ["..x...x...x..x..", "..x.x.x...x..x.."]},
                                 lo=56, hi=69, size=4, vel=86, short=0.16, rng=rng)
               if plan.sec_at(int(n[0] // 4)).kind in ("verse", "chorus", "outro") and plan.sec_at(int(n[0] // 4)).energy >= 2]
+    # the piano's quiet high layer (Color Your Night's third keyboard layer: short, ~17 dB under the back part, an
+    # octave or a twelfth over the melody, struck with the chords): on the chorus melody's long notes
+    high_layer = [(s_, 0.22, p_ + (12 if k % 2 == 0 else 19), max(40, v_ - 30)) for k, (s_, l_, p_, v_) in
+                  enumerate(lead_c) if l_ >= 0.75]
     ep, fl = "synth:epiano_cyn", "legato:sfz:flute"
-    lead_inst, hook_inst = (ep, "synth:organ_cyn@cyn") if variant == "A" else ("legato:sfz:flute", "synth:organ_cyn@cyn")
-    answer_inst = fl if variant == "A" else ep
+    base_v = variant[0]  # "A" / "B"; a "V" adds the suggested vocal
+    vocal = variant.endswith("V")
+    lead_inst, hook_inst = (ep, "synth:organ_cyn@cyn") if base_v == "A" else ("legato:sfz:flute", "synth:organ_cyn@cyn")
+    answer_inst = fl if base_v == "A" else ep
+    # the suggested vocal: the guide voice sings the melody an octave down, in a singer's range (Bb3-F4), and the
+    # lead instrument steps back to a quiet double above it; muting the lead in the app leaves the instrumental
+    guide = [(s_, l_, p_ - 12, v_) for s_, l_, p_, v_ in lead] if vocal else []
     tracks = [T("Drums", "drums", "kit:cyn", drums), T("Bass", "bass", "sfz:bass_finger@cyn_heavy", bass),
               T("Piano", "comp", "sfz:piano@cyn", piano + piano_solo_bed, pan=-0.12),
               T("Piano lead", "counter", "sfz:piano@cyn", piano_lead, pan=-0.05),
-              T("Lead: " + ("electric piano" if variant == "A" else "flute"), "lead", lead_inst, lead),
+              T("Suggested vocal (guide)", "lead", "synth:vocal_guide", guide) if vocal else
+              T("Lead: " + ("electric piano" if base_v == "A" else "flute"), "lead", lead_inst, lead),
+              T(("Electric piano" if base_v == "A" else "Flute") + " (under the vocal)", "counter", lead_inst,
+                lead if vocal else [], pan=0.05),
               T("Organ hook", "counter", hook_inst, organ, pan=0.1), T("Organ pad", "pad", hook_inst, organ_pad, pan=0.2),
-              T("Flute" if variant == "A" else "Electric piano answers", "counter", answer_inst, flute, pan=-0.2),
+              T("Flute" if base_v == "A" else "Electric piano answers", "counter", answer_inst, flute, pan=-0.2),
+              T("Piano high layer", "counter", "sfz:piano@cyn", high_layer, pan=0.15),
               T("High keys", "counter", ep, high, pan=0.25),
-              T("Guitar", "comp", "gtr:sfz:hollow@cyn", guitar, pan=0.35)]
+              T("Guitar", "comp", "gtrm:sfz:hollow_dry", guitar, pan=0.35)]  # clean, mono (as CYN's verse guitar)
     cats = {"Drums": "drums", "Bass": "bass", "Piano": "piano", "Piano lead": "piano", "Guitar": "guitar",
-            "Lead: electric piano": "lead", "Lead: flute": "lead"}
-    gains = {"Organ pad": -8, "High keys": -4, "Flute": -2, "Electric piano answers": -2, "Piano lead": 4, "Organ hook": 0}
+            "Lead: electric piano": "lead", "Lead: flute": "lead", "Suggested vocal (guide)": "lead",
+            "Piano high layer": "piano"}
+    gains = {"Organ pad": -8, "High keys": -4, "Flute": -2, "Electric piano answers": -2, "Piano lead": 4, "Organ hook": 0,
+             "Piano high layer": -14, "Electric piano (under the vocal)": -7, "Flute (under the vocal)": -7}
     TRIMS["paint_the_city"] = {"guitar": -3.0}  # profiled like the reference, the guitar sat 3 dB over its -17.6
     return plan, tracks, gains, cats
 
@@ -547,7 +565,9 @@ SONGS = {
                               "B": "violin lead, more piano"}},
     "paint_the_city": {"title": "Paint the City", "build": paint_the_city, "refs": ["color-your-night"],
                        "pack": "persona_city", "takes": {"A": "FM electric piano lead, organ hook, flute answers",
-                                                         "B": "flute lead, organ hook, electric piano answers"}},
+                                                         "AV": "suggested vocal (guide voice), electric piano under it",
+                                                         "B": "flute lead, organ hook, electric piano answers",
+                                                         "BV": "suggested vocal (guide voice), flute under it"}},
     "high_tide": {"title": "High Tide", "build": high_tide, "refs": ["full-moon-full-life"], "pack": "persona_city",
                   "takes": {"A": "synth lead, overdriven guitars throughout",
                             "B": "violin lead, clean guitar verses, overdrive in the chorus"}},

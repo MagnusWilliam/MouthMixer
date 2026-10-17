@@ -72,3 +72,12 @@ def test_legato_mode_renders():
     y = I.render("legato:sfz:flute", [(0.0, 0.5, 70, 90), (0.5, 0.5, 72, 90), (1.2, 0.4, 70, 90)], 1.8, np.random.default_rng(0))
     assert y.shape[1] == int(1.8 * SR) and np.abs(y).max() > 0.01
     assert I.handles("legato:sfz:flute") and I.handles("gtr:sfz:hollow@cyn")
+
+
+def test_guitar_mono_mode():
+    from mouthmixer.arrange import instruments as I
+
+    if not I.available("sfz:hollow_dry"):
+        return
+    y = I.render("gtrm:sfz:hollow_dry", [(0.0, 0.8, p, 100) for p in (52, 59, 64)], 1.0, np.random.default_rng(0))
+    assert np.allclose(y[0], y[1])

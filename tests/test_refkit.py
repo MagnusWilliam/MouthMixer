@@ -129,7 +129,7 @@ def test_every_reference_song_builds_both_takes_with_a_lead_to_mute():
     from mouthmixer.studio import refsongs as R
 
     for key, spec in R.SONGS.items():
-        assert spec["refs"] and set(spec["takes"]) == {"A", "B"}, key
+        assert spec["refs"] and set(spec["takes"]) >= {"A", "B"}, key
         for take in "AB":
             plan, tracks, gains, cats = spec["build"](take)
             secs = sum(s.bars for s in plan.secs) * 240 / plan.bpm
