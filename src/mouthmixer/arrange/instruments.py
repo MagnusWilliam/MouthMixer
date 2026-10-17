@@ -51,6 +51,9 @@ SAMPLED: dict[str, dict] = {
                       "gm": "tenor_sax", "family": "reed", "range": (44, 75)},
     "sfz:violins": {"src": ("folder", f"{VSCO}/Strings/Violin Section/susVib", ""), "gm": "strings",
                     "family": "strings", "range": (55, 100)},
+    # a solo violin (University of Iowa MIS 2012 arco, pp/mf/ff, sliced from its scales by arrange/slicer.py;
+    # "freely available... for any projects"): Color Your Night's verse line is one violin, not a section
+    "sfz:violin_solo": {"src": ("folder", "IowaViolin/arco", ""), "gm": "violin", "family": "strings", "range": (55, 100)},
     "sfz:violins_spic": {"src": ("folder", f"{VSCO}/Strings/Violin Section/Spic", ""), "gm": "pizzicato",
                          "family": "strings", "range": (55, 100)},
     "sfz:violins_pizz": {"src": ("folder", f"{VSCO}/Strings/Violin Section/Pizz", ""), "gm": "pizzicato",

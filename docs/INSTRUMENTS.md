@@ -14,6 +14,7 @@ cousin when its library isn't installed, so songs still render everywhere.
 | `kit:latin` | VCSL congas, bongos, tambourine, triangles, shaker | Versilian Studios | CC0 | on GM percussion notes (60-65, 54, 80-82) |
 | `sfz:piano` | Salamander Grand Piano V3 (FLAC) | Alexander Holm | **CC-BY 3.0: credit** | |
 | `sfz:violins`, `violins_spic`, `violins_pizz`, `violas`, `cellos`, `cellos_spic` | VSCO-2 Community Edition | Versilian Studios | CC0 | SFZ generated from the file names (`folder_sfz`) |
+| `sfz:violin_solo` | University of Iowa Musical Instrument Samples, Violin (2012) arco stereo, pp/mf/ff | University of Iowa Electronic Music Studios | "freely available... may be downloaded and used for any projects" (no formal licence file) | added 2026-10-17; sliced from chromatic scales by `arrange/slicer.py`, each note tuned onto its pitch, 17 mistuned or wrong-note slices dropped; the highest string that can play a note is used (first-position sound) |
 | `sfz:trumpet`, `trumpet_stac`, `trombone`, `trombone_stac`, `horn` | VSCO-2 CE brass | Versilian Studios | CC0 | |
 | `sfz:tenor_sax` | FreePats Tenor Saxophone | FreePats | CC0 | |
 | `sfz:guitar_clean` | FreePats FSBS Clean Electric (bridge) | FreePats | CC0 | our amp: drive, +3 dB at 2.4 kHz |

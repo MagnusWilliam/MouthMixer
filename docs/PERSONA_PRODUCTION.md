@@ -304,3 +304,23 @@ compressed `sfz:bass_tight`). Those offsets are `refsongs.TRIMS`; Safety Off's a
 The demucs "vocals" stem of an instrumental is near silent: the lead lands in "other" (so our "other" reads
 like the reference's vocals and other together), and guitar leads land in "guitar".
 
+
+## 11. What copying Color Your Night part by part taught (rounds 6-8, 2026-10-16/17)
+
+Lessons for writing our own songs, each measured against the reference's stems:
+
+- **One sound per drum.** A ghost snare is the backbeat snare played about 28 dB quieter, not a different sample.
+  The ghosts sit just after beat 3 and on the "e" of 4; the hats are 8ths plus two 16ths. Kit parts take `fixed_vel`
+  (velocity read as dB).
+- **The organ swells in** over about 50 ms (10-90% rise), fades over about 175 ms, has a Leslie at 4.7 Hz, a touch of
+  drive (the tone needs it), and plays one note at a time: overlapping notes blur the line.
+- **The piano is two parts**: a back part (chords, low-mid, ringing as long as the pedal lets them) and a melody on
+  top (the highest note of each attack, from about MIDI 66 up). Write them as separate parts.
+- **The verse strings are one solo violin**, not a section: a single line with 6.7 Hz vibrato around F4-Bb4.
+  A section sample sounds wrong for it (`sfz:violin_solo`).
+- **The guitar is one guitar through a stereo widener** (left/right correlation negative, the same notes on both
+  sides), playing strummed chords (3+ notes together) and a picked line between them. Its strums are short (the
+  stem falls 15 dB in about 0.09 s), but the notes ring as one strum until the next.
+- **Voicing accompaniment from a chord chart scored worse than transcribing it** (guitar pitch 0.58-0.63 against
+  0.86-0.91; piano 0.78 against 0.89): real voicings carry 9ths, 11ths and passing notes the chart's labels leave out.
+  When writing our own parts, use richer voicings than plain chord names.
