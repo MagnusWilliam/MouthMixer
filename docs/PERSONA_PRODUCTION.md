@@ -350,3 +350,8 @@ Lessons for writing our own songs, each measured against the reference's stems:
   Green's guitar sat 10 cents sharp on average (30 at worst), enough to put a chord out of tune with itself. Pianos
   read sharp up high on purpose (stretch tuning) and low bass notes don't read reliably: leave those alone.
 - **A pitch tracker marks a bowed note ~50 ms late** (once its pitch has settled): start such notes earlier.
+- **Confirmed by YourMT3+ (round 13):** Color Your Night's verse is an acoustic piano back part (held low-mid chords)
+  under an **electric piano** melody (single notes, MIDI 64-80); its intro keyboard is electric piano chords. Playing
+  both on one piano sample blurred them together. Pick the keyboard per part; `tools/ymt3/` labels notes by instrument.
+- **A guitar note must not stop dead** when released (Black And Green's release falls 14 dB in 50 ms): let a chord ring
+  ~60 ms into the next strum and fade over ~0.25 s.

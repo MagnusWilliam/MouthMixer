@@ -52,4 +52,4 @@ madmom and ADTOF models (non-commercial); Vital (needs an account); Decent Sampl
 
 Sample tuning: `instruments.measure_tuning(key)` measures each sample's pitch against its mapped note and saves
 corrections to `assets/tuning/<key>.json`, applied on load. Measured so far: `sfz:hollow` (median +10 cents, worst 30,
-corrected). Piano and bass were measured but left alone (stretch tuning / unreliable low readings).
+corrected), `sfz:rhodes` (median +5 cents, corrected). Piano and bass were measured but left alone (stretch tuning / unreliable low readings).
