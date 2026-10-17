@@ -134,7 +134,12 @@ def kit_from_choice(path: Path) -> dict:
         if piece in ch:
             c = ch[piece]
             out[gm] = {"src": c["src"], "key": c["key"], "cc": {int(k): v for k, v in (c["cc"] or {}).items()} or None,
-                       "curve": c["curve"], **({"env": c["env"]} if c.get("env") else {})}
+                       "curve": c["curve"], **({"env": c["env"]} if c.get("env") else {}),
+                       **({"cut_at_len": True} if piece == "hh" else {})}
+    if "hh" in ch:  # the open hat: the same hat program with CC4 up, its length as played, cut by the closed one
+        c = ch["hh"]
+        out[46] = {"src": c["src"], "key": 46, "cc": {4: 127}, "curve": c["curve"], "cut_at_len": True,
+                   "choked_by": (42, 44)}
     return out
 
 
@@ -435,6 +440,12 @@ def render_kit(key: str, inst, notes_sec, total_sec: float, rng) -> np.ndarray:
                 env = np.asarray(part["env"], dtype=np.float32)
                 g = np.interp(np.arange(x.shape[1]), np.arange(len(env)) * 0.002 * SR, env, right=float(env[-1]))
                 x = x * g[None, :].astype(np.float32)
+            if part.get("cut_at_len"):  # each hit rings as long as its note says (a hat's measured length)
+                c = int(max(0.02, l) * SR)
+                if c < x.shape[1]:
+                    f = min(int(0.012 * SR), x.shape[1] - c)
+                    x[:, c:c + f] *= np.linspace(1, 0, f)
+                    x[:, c + f:] = 0
             if part.get("max_len"):  # a swapped snare's ring stops where a drummer's would
                 c = int(part["max_len"] * SR)
                 if c < x.shape[1]:

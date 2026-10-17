@@ -85,3 +85,21 @@ def test_measured_leslie_pulses_at_its_rate():
     f, p = welch(env - env.mean(), fs=100, nperseg=128)
     assert abs(f[np.argmax(p * (f > 1))] - 4.7) < 0.8
     assert 20 * np.log10(np.percentile(env[20:], 90) / np.percentile(env[20:], 10)) > 8
+
+
+def test_strum_spreads_chords_like_a_pick():
+    chord = [{"t": 1.0, "dur": 0.5, "pitch": p, "amp": 0.5} for p in (52, 59, 64, 67)]
+    down = NF.strum(chord, beat_of=lambda t: 0.0)  # on the beat: a downstroke, low to high
+    assert [n["pitch"] for n in sorted(down, key=lambda n: n["t"])] == [52, 59, 64, 67]
+    assert abs(down[-1]["t"] - 1.0 - 3 * 0.011) < 1e-6 and down[0]["amp"] > down[-1]["amp"]
+    up = NF.strum(chord, beat_of=lambda t: 0.25)  # the 16th after the beat: an upstroke, high to low
+    assert [n["pitch"] for n in sorted(up, key=lambda n: n["t"])] == [67, 64, 59, 52]
+    apart = NF.strum([{"t": 0.0, "dur": 0.2, "pitch": 60}, {"t": 0.5, "dur": 0.2, "pitch": 62}])
+    assert [n["t"] for n in apart] == [0.0, 0.5]  # separate notes are not a strum
+
+
+def test_gate_drops_notes_found_in_near_silence():
+    n = SR * 3
+    x = _tone(60, 0.2, 1.2, n) + _tone(64, 2.0, 2.8, n, amp=0.0003)  # a played note, then -60 dB "noise"
+    notes = [{"t": 0.3, "dur": 0.5, "pitch": 60}, {"t": 2.1, "dur": 0.5, "pitch": 64}]
+    assert [k["pitch"] for k in NF.gate(notes, x)] == [60]

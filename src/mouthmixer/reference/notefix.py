@@ -115,6 +115,47 @@ def in_key(notes: list[dict], C: np.ndarray, scale_pcs: set[int], chord_pcs_at, 
     return out
 
 
+def gate(notes: list[dict], x: np.ndarray, floor_db: float = -30.0) -> list[dict]:
+    """Keep only notes where their own stem is playing: the stem's level over the note within `floor_db` of the
+    stem's loudest second. (The transcriber finds 'notes' in near-silence: a stem 60 dB down still gave hundreds.)"""
+    w = int(SR)
+    n_ = len(x) // w * w
+    loud = np.sqrt(np.mean(x[:n_].reshape(-1, w) ** 2, axis=1)).max() if n_ else 1.0
+    out = []
+    for n in notes:
+        a, b = int(n["t"] * SR), int((n["t"] + max(n["dur"], 0.05)) * SR)
+        lv = float(np.sqrt(np.mean(x[a:b] ** 2))) if b > a else 0.0
+        if 20 * np.log10(lv / (loud + 1e-12) + 1e-12) > floor_db:
+            out.append(n)
+    return out
+
+
+def strum(notes: list[dict], beat_of=None, spread: float = 0.011, together: float = 0.04) -> list[dict]:
+    """Chords played like a guitar, not a piano: notes starting within `together` seconds are one strum; the
+    pick crosses the strings `spread` seconds apart, low to high on a downstroke (on the beat and the 8ths),
+    high to low on an upstroke (the 16ths between), the first string loudest. `beat_of(seconds)` -> beats."""
+    notes = sorted(notes, key=lambda n: n["t"])
+    out, i = [], 0
+    while i < len(notes):
+        grp = [notes[i]]
+        while i + len(grp) < len(notes) and notes[i + len(grp)]["t"] - notes[i]["t"] <= together:
+            grp.append(notes[i + len(grp)])
+        i += len(grp)
+        t0 = min(n["t"] for n in grp)
+        up = False
+        if beat_of is not None:
+            pos = beat_of(t0) * 4
+            up = int(round(pos)) % 2 == 1  # an off 16th: the hand is coming back up
+        order = sorted(grp, key=lambda n: n["pitch"], reverse=up)
+        for k, n in enumerate(order):
+            m = dict(n)
+            m["t"] = round(t0 + k * spread, 4)
+            m["dur"] = round(max(0.05, n["dur"] - k * spread), 4)
+            m["amp"] = n.get("amp", 0.5) * (1.0 - 0.06 * k)
+            out.append(m)
+    return out
+
+
 def snap(notes: list[dict], x: np.ndarray, window: float = 0.04) -> list[dict]:
     """Note starts move to the stem's nearest attack within `window` seconds."""
     import librosa
