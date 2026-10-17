@@ -192,3 +192,42 @@ def roll_f(notes: list[dict], C: np.ndarray, thresh_db: float = -30.0) -> tuple[
     p = tp / max(1, mine.sum())
     r = tp / max(1, ref.sum())
     return round(float(p), 3), round(float(r), 3), round(float(2 * p * r / (p + r + 1e-9)), 3)
+
+
+def skyline(notes: list[dict], split: int = 66, together: float = 0.04) -> tuple[list[dict], list[dict]]:
+    """(melody, back): the melody is the top note of each attack from `split` up; everything under it is the back
+    part. (A fixed pitch split let low melody notes into the back part: "a jumbled pile of notes".)"""
+    groups: dict[int, list[dict]] = {}
+    for n in notes:
+        groups.setdefault(round(n["t"] / together), []).append(n)
+    mel, back = [], []
+    for g in groups.values():
+        top = max(g, key=lambda n: n["pitch"])
+        for n in g:
+            (mel if n is top and n["pitch"] >= split else back).append(n)
+    return sorted(mel, key=lambda n: n["t"]), sorted(back, key=lambda n: n["t"])
+
+
+def clean_back(back: list[dict], mel: list[dict], short: float = 0.35, under: int = 5,
+               together: float = 0.04) -> list[dict]:
+    """While a melody note sounds, a back-part note that is alone and short, or sits within `under` semitones below
+    the melody note, is the melody's own spill (grace notes, doublings): dropped, so both parts stay smooth."""
+    starts: dict[int, int] = {}
+    for n in back:
+        starts[round(n["t"] / together)] = starts.get(round(n["t"] / together), 0) + 1
+    out = []
+    for n in back:
+        m = next((m for m in mel if m["t"] <= n["t"] + 0.01 < m["t"] + m["dur"]), None)
+        alone = starts[round(n["t"] / together)] < 2
+        if m is not None and ((alone and n["dur"] < short) or 0 < m["pitch"] - n["pitch"] < under):
+            continue
+        out.append(n)
+    return out
+
+
+def ringing(C: np.ndarray, t: float, lo: int = 45, hi: int = 80, within_db: float = 12.0) -> int:
+    """How many pitches ring 30-150 ms after an attack at `t` (local peaks within `within_db` of the loudest): 3+ is
+    a strum, 1-2 a picked note or a quick chop. The stem's own answer, not the transcriber's (it misses strings)."""
+    s = C[lo - LO:hi - LO, _fr(t + 0.03):max(_fr(t + 0.15), _fr(t + 0.03) + 1)].mean(axis=1)
+    pk = (s > np.r_[s[:1] - 1, s[:-1]]) & (s >= np.r_[s[1:], s[-1:] - 1]) & (s > s.max() - within_db)
+    return int(pk.sum())

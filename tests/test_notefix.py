@@ -129,3 +129,24 @@ def test_sounding_skips_overtones():
     C = np.full((84, 4), -80.0)
     C[58 - 24], C[70 - 24], C[65 - 24] = -1.0, -9.0, -6.0  # Bb3 loud, its octave quieter, F4 a real voice
     assert CC.sounding(C, 0, 4, {10, 5}, 50, 80, 3) == [58, 65]
+
+
+def test_skyline_and_clean_back():
+    # a chord with a melody note on top, then a melody note with a stray short note just under it
+    notes = [{"t": 0.0, "dur": 2.0, "pitch": p, "amp": 0.6} for p in (46, 53, 58, 72)] + \
+            [{"t": 1.0, "dur": 0.5, "pitch": 74, "amp": 0.6}, {"t": 1.0, "dur": 0.2, "pitch": 70, "amp": 0.4},
+             {"t": 1.5, "dur": 0.2, "pitch": 50, "amp": 0.4}]
+    mel, back = NF.skyline(notes)
+    assert [n["pitch"] for n in mel] == [72, 74]
+    kept = NF.clean_back(back, mel)
+    assert sorted(n["pitch"] for n in kept) == [46, 53, 58]  # 70 (just under the melody) and the lone short 50 go
+
+
+def test_ringing_counts_strings():
+    C = np.full((84, 40), -80.0)
+    for m in (52, 56, 59, 64):  # a four-string strum
+        C[m - 24, :] = -3.0
+    assert NF.ringing(C, 0.0) == 4
+    C2 = np.full((84, 40), -80.0)
+    C2[64 - 24, :] = -1.0
+    assert NF.ringing(C2, 0.0) == 1

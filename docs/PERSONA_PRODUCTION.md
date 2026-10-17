@@ -324,3 +324,11 @@ Lessons for writing our own songs, each measured against the reference's stems:
 - **Voicing accompaniment from a chord chart scored worse than transcribing it** (guitar pitch 0.58-0.63 against
   0.86-0.91; piano 0.78 against 0.89): real voicings carry 9ths, 11ths and passing notes the chart's labels leave out.
   When writing our own parts, use richer voicings than plain chord names.
+- **A strum needs a real attack.** A ringing chord changes colour as it decays, and a transcriber hears that as new
+  strums; re-striking them sounds like a piano. About half the guitar's attacks ring 3+ strings (strums, played
+  as one ~6 ms-a-string sweep), half ring 1-2 (picked notes and quick chops); short chops right before a strum
+  carry that strum's chord. `notefix.ringing()` counts the strings an attack rings.
+- **The piano's back part stays out of the melody's way**: no lone short notes and nothing just under the melody note
+  while it plays (`notefix.skyline()`, `notefix.clean_back()`).
+- **Sampled solo violin needs its bow hiss tamed** (about -8 dB above 4 kHz) and a level floor: a solo line that
+  fades with every swell drops out of the mix.
