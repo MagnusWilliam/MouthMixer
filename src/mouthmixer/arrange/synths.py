@@ -23,7 +23,7 @@ ORGANS = {
     "soft": {"drawbars": "806000000", "perc": 0, "click": 0.15, "drive": 0.05, "leslie": "slow"},
     # Color Your Night's lead organ, read off its stem: the 8' fundamental, 4' and 2 2/3' strong, a touch of 2';
     # no 16' (no sub-octave), little drive, the slow Leslie wobble
-    "cyn": {"drawbars": "008760300", "perc": 0, "click": 0.2, "drive": 0.05, "release": 0.175, "leslie": {"rate": 4.7, "depth": 0.9, "spread": 0.4, "tremolo": 0.25}},
+    "cyn": {"drawbars": "008760300", "perc": 0, "click": 0.0, "attack": 0.045, "drive": 0.05, "release": 0.175, "leslie": {"rate": 4.7, "depth": 0.9, "spread": 0.4, "tremolo": 0.25}},
 }
 
 
@@ -52,8 +52,9 @@ def organ(notes, total_sec: float, preset: str = "jazz", rng=None) -> np.ndarray
         if p["perc"]:
             x += 0.9 * np.sin(2 * np.pi * f * p["perc"] * t) * np.exp(-t / 0.2)
         env = np.ones(m)
-        k = min(int(0.004 * SR), m)
-        env[:k] = np.linspace(0, 1, k)
+        att = p.get("attack", 0.004)  # CYN's organ swells in over ~50 ms (measured 10-90% rise); 4 ms came in harsh
+        k = min(int(att * SR), m)
+        env[:k] = np.sin(np.linspace(0, np.pi / 2, k)) ** 2 if att > 0.01 else np.linspace(0, 1, k)
         r = min(int(rel * SR), m)
         env[-r:] *= np.linspace(1, 0, r) ** 2 if rel > 0.05 else np.linspace(1, 0, r)  # a natural, curved fade
         if p["click"]:

@@ -66,3 +66,19 @@ def test_keys_ring_with_the_pedal_and_legato():
     assert max(l_ for _, l_, _, _ in dry) < 2.0 <= min(l_ for s, l_, _, _ in wet if s < 4)  # rings into the next chord
     held = K.lengthen([(0.0, 0.25, 60, 90), (1.0, 0.25, 62, 90)], max_gap=2.0, overlap=0.08)
     assert abs(held[0][1] - 1.08) < 1e-9
+
+
+def test_fixed_vel_part_is_one_sound_at_a_level(monkeypatch):
+    """A ghost snare is the backbeat snare quieter: the same sample, its velocity read as dB under 127."""
+    from mouthmixer.arrange import instruments as I
+
+    base = dict(I.KITS["kit:unruly"])
+    monkeypatch.setitem(I.KITS, "kit:t_fixed", dict(base, parts={38: {"key": 38, "fixed_vel": 100, "vel_db": 0.5}}, bus=None))
+    inst = I.instrument("kit:unruly")
+    if inst is None:
+        return
+    loud = I.render_kit("kit:t_fixed", inst, [(0.0, 0.2, 38, 127)], 0.4, np.random.default_rng(0)).mean(axis=0)
+    soft = I.render_kit("kit:t_fixed", inst, [(0.0, 0.2, 38, 87)], 0.4, np.random.default_rng(0)).mean(axis=0)
+    ratio = np.sqrt(np.mean(soft ** 2)) / np.sqrt(np.mean(loud ** 2))
+    assert abs(20 * np.log10(ratio) + 20) < 0.5  # 40 steps x 0.5 dB
+    assert np.allclose(soft / ratio, loud, atol=1e-4)  # the same sound

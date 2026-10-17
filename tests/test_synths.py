@@ -79,3 +79,17 @@ def test_persona_sheet_synths_play_in_tune():
         return s[f > 400].sum() / s.sum()
 
     assert share(x[441:441 + 4096]) > share(x[int(1.0 * SY.SR):int(1.0 * SY.SR) + 4096]) * 1.5
+
+
+def test_organ_attack_swells_in():
+    """CYN's organ rises over ~50 ms (measured); a 4 ms attack came in harsh."""
+    soft = dict(SY.ORGANS["jazz"], attack=0.045, leslie="slow", drive=0, click=0)
+    hard = dict(soft, attack=0.004)
+    SY.ORGANS["t_soft"], SY.ORGANS["t_hard"] = soft, hard
+    try:
+        a = SY.organ([(0.0, 0.5, 60, 100)], 0.6, "t_soft").mean(axis=0)
+        b = SY.organ([(0.0, 0.5, 60, 100)], 0.6, "t_hard").mean(axis=0)
+    finally:
+        del SY.ORGANS["t_soft"], SY.ORGANS["t_hard"]
+    first = lambda y: np.sqrt(np.mean(y[: int(0.01 * 44100)] ** 2)) / np.sqrt(np.mean(y[int(0.1 * 44100):int(0.3 * 44100)] ** 2))
+    assert first(a) < 0.15 < first(b)

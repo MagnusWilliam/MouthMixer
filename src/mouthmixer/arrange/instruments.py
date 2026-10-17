@@ -135,12 +135,14 @@ def kit_from_choice(path: Path) -> dict:
             c = ch[piece]
             out[gm] = {"src": c["src"], "key": c["key"], "cc": {int(k): v for k, v in (c["cc"] or {}).items()} or None,
                        "curve": c["curve"], **({"env": c["env"]} if c.get("env") else {}),
+                       **({"fixed_vel": c["fixed_vel"], "vel_db": c.get("vel_db", 0.5)} if c.get("fixed_vel") else {}),
                        **({"cut_at_len": True} if piece == "hh" else {})}
     if "hh" in ch:  # the open hat from the same kit as the closed one, its length as played, cut by the closed one
         c = ch["hh"]
         mul = "Muldjord" in c["src"]  # MuldjordKit has its own open-hat key; Unruly's hat opens with CC4
         out[46] = {"src": c["src"], "key": 53 if mul else 46, "cc": None if mul else {4: 127}, "curve": c["curve"],
-                   "cut_at_len": True, "choked_by": (42, 44)}
+                   "cut_at_len": True, "choked_by": (42, 44),
+                   **({"fixed_vel": c["fixed_vel"], "vel_db": c.get("vel_db", 0.5)} if c.get("fixed_vel") else {})}
     return out
 
 
@@ -438,7 +440,12 @@ def render_kit(key: str, inst, notes_sec, total_sec: float, rng) -> np.ndarray:
         for s, l, k, v in mine:
             if s >= total_sec - 0.01:
                 continue
-            x = sampler.render_kit(pi, [(0.0, l, k, v)], min(total_sec - s, 4.0), rng)
+            if part.get("fixed_vel"):  # one sound per drum: the same sample layer every hit, its velocity a level
+                # (vel_db dB per step under 127), so a soft ghost snare is the backbeat snare played quieter
+                x = sampler.render_kit(pi, [(0.0, l, k, part["fixed_vel"])], min(total_sec - s, 4.0), rng)
+                x = x * np.float32(10 ** ((min(127, v) - 127) * part.get("vel_db", 0.5) / 20))
+            else:
+                x = sampler.render_kit(pi, [(0.0, l, k, v)], min(total_sec - s, 4.0), rng)
             if part.get("env"):  # the hit's level over its first moments, shaped to a reference's (gain per 2 ms)
                 env = np.asarray(part["env"], dtype=np.float32)
                 g = np.interp(np.arange(x.shape[1]), np.arange(len(env)) * 0.002 * SR, env, right=float(env[-1]))

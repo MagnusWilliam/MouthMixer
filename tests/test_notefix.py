@@ -103,3 +103,29 @@ def test_gate_drops_notes_found_in_near_silence():
     x = _tone(60, 0.2, 1.2, n) + _tone(64, 2.0, 2.8, n, amp=0.0003)  # a played note, then -60 dB "noise"
     notes = [{"t": 0.3, "dur": 0.5, "pitch": 60}, {"t": 2.1, "dur": 0.5, "pitch": 64}]
     assert [k["pitch"] for k in NF.gate(notes, x)] == [60]
+
+
+def test_chart_names_chords_and_sounding_keeps_to_chord_tones():
+    from mouthmixer.reference import chordchart as CC
+
+    assert CC.name_chord(10, {10: 1, 1: 1, 5: 1, 8: 0.8}) == "Bbm7"
+    assert CC.name_chord(6, {6: 1, 10: 1, 1: 1, 5: 1}) == "Gbmaj7"
+    beat_of = lambda t: t * 2  # 120 BPM
+    bass = [{"t": 0.0, "dur": 0.95, "pitch": 34}, {"t": 1.0, "dur": 0.95, "pitch": 30}]
+    harm = [{"t": 0.0, "dur": 0.95, "pitch": p, "amp": 0.6} for p in (61, 65, 68)] + \
+           [{"t": 1.0, "dur": 0.95, "pitch": p, "amp": 0.6} for p in (61, 65, 70)]
+    ch = CC.chart(bass, harm, beat_of, 1)
+    assert [c["name"] for c in ch] == ["Bbm7", "Gbmaj7"]
+    # a spectrum loudest at a non-chord tone (B) picks the strongest chord tones instead
+    C = np.full((84, 10), -80.0)
+    for m, db in ((71, -1.0), (70, -3.0), (65, -6.0), (58, -30.0)):
+        C[m - 24] = db
+    assert CC.sounding(C, 0, 10, {10, 1, 5}, 55, 80, 3) == [65, 70]
+
+
+def test_sounding_skips_overtones():
+    from mouthmixer.reference import chordchart as CC
+
+    C = np.full((84, 4), -80.0)
+    C[58 - 24], C[70 - 24], C[65 - 24] = -1.0, -9.0, -6.0  # Bb3 loud, its octave quieter, F4 a real voice
+    assert CC.sounding(C, 0, 4, {10, 5}, 50, 80, 3) == [58, 65]
