@@ -28,7 +28,7 @@ def _smooth_db(x: np.ndarray, win: float = 0.01) -> np.ndarray:
 
 def shape(buf: np.ndarray, fade=CYN_FADE, bright: bool = True, split_hz: float = 1500.0,
           max_boost_db: float = 6.0, pick_db: float = 3.0) -> np.ndarray:
-    """One strum (stereo buffer starting at its attack) held to a target fade (dB under the peak by time) and, with
+    """One strum (stereo buffer starting at its attack) held to a target fade (None: left as it is) (dB under the peak by time) and, with
     `bright`, its top end (over `split_hz`) kept near its share of the first 30 ms instead of dying away, with the
     pick's click (`pick_db` on the top end over the first 25 ms; the reference's attacks were ~2-3 dB brighter)."""
     from scipy.signal import butter, sosfiltfilt
@@ -50,6 +50,8 @@ def shape(buf: np.ndarray, fade=CYN_FADE, bright: bool = True, split_hz: float =
         k_pick = int(0.025 * SR)
         boost[:k_pick] += pick_db * np.linspace(1, 0, k_pick) ** 0.5
         out = lo + hi * (10 ** (boost / 20))[None, :]
+    if fade is None:  # brightness and pick only; the level is left to follow a reference (a fixed fade chopped
+        return out.astype(np.float32)  # long chords: the user's "can't hold long notes")
     e = _smooth_db(out.mean(axis=0))
     pk = int(np.argmax(e[: int(0.05 * SR)]))
     t = (np.arange(n) - pk) / SR

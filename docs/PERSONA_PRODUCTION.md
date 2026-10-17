@@ -332,12 +332,17 @@ Lessons for writing our own songs, each measured against the reference's stems:
   while it plays (`notefix.skyline()`, `notefix.clean_back()`).
 - **Sampled solo violin needs its bow hiss tamed** (about -8 dB above 4 kHz) and a level floor: a solo line that
   fades with every swell drops out of the mix.
-- **A guitar is not a piano** (`arrange/guitar.py`): a strum drops ~6 dB straight off the pick, fades steadily (-13.5 dB
-  at 350 ms) and stays bright as it rings, where a piano note (and a raw guitar sample) holds and darkens.
-  Upstrokes catch the top three strings, lighter. Shape every strum, widen the part, add the pick's click.
+- **A guitar is not a piano** (`arrange/guitar.py`): it stays bright as it rings, where a piano note (and a raw
+  guitar sample) darkens; upstrokes catch the top three strings, lighter; a pick click starts each strum.
+  **But don't force one fade on every strum** (round 10 did, from an average of short strums, and chopped every long
+  chord): a chord rings until the next strum (a picked note on top doesn't stop the other strings) or a real mute,
+  and its level follows the reference's.
 - **Fit an instrument's tone per section**: Color Your Night's guitar sounds different in the intro and the verse
   (one fit for both left each 5-7 dB off; per section, about 2 dB).
 - **Bowed lines are slurred** (`arrange/legato.py`): joined notes cross over past the bow attack with a short slide;
   only notes after a break are bowed again. Sliced samples must be tuned to within a few cents (15 cents sounded sour).
 - **The piano melody is a line, not "whatever is on top"**: a top note joins it when struck alone or continuing a
   phrase; the top of a full chord with no phrase going belongs to the back part.
+- **Two keyboards, not one piano**: Color Your Night's melody is largely a digital piano layered on the high notes (it
+  is 4-8 dB under the piano in the separator's digital-piano stem, the back part 15 dB under). Write the melody and the
+  back part as two instruments; the back part rings on the sustain pedal.

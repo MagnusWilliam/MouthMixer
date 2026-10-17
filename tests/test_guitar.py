@@ -38,3 +38,9 @@ def test_upstroke_and_widen():
     x = np.tile(rng.normal(0, 0.1, SR), (2, 1)).astype(np.float32)
     w = G.widen(x)
     assert np.corrcoef(w[0], w[1])[0, 1] < 0.5
+
+
+def test_shape_without_fade_keeps_long_notes():
+    raw = _note(1.5)
+    y = G.shape(raw, fade=None)
+    assert _db(y, 1.3, 1.4) - _db(y, 0.0, 0.01) > -6  # a long chord still rings at 1.3 s
