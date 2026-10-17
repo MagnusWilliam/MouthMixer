@@ -270,6 +270,59 @@ def _materialise(src, home: Path) -> Path | None:
 _CACHE: dict[str, sampler.Instrument | None] = {}
 
 
+TUNING = Path(__file__).resolve().parents[3] / "assets" / "tuning"
+
+
+def measure_tuning(key: str, max_regions: int = 400) -> dict[str, float]:
+    """Each sample's pitch error in cents, measured (pYIN over its middle) against the note it is mapped to. Sampled
+    instruments are recorded by people and drift: Black And Green's low strings sat 10-20 cents sharp, enough to
+    put a strummed chord out of tune with itself. Saved to assets/tuning/<key>.json; `instrument()` applies it."""
+    import json
+
+    import librosa
+
+    inst = instrument(key)
+    out: dict[str, float] = {}
+    for r in inst.regions[:max_regions]:
+        name = str(r.sample)
+        if name in out:
+            continue
+        x = sampler.load_sample(r.sample).mean(axis=0)
+        n = len(x)
+        if n < int(0.3 * SR):
+            continue
+        mid = x[int(0.05 * SR):min(n, int(0.8 * SR))]
+        want = r.center + r.transpose + r.tune / 100
+        if want < 28:  # too low to read reliably
+            continue
+        f0, vo, _ = librosa.pyin(mid, fmin=librosa.midi_to_hz(want - 7), fmax=librosa.midi_to_hz(want + 7), sr=SR,
+                                 hop_length=512, resolution=0.05,  # pYIN needs a range wide enough for its states
+                                 frame_length=8192 if want < 48 else 2048)
+        if vo is None or vo.sum() < 5:
+            continue
+        cents = float(np.nanmedian(librosa.hz_to_midi(f0[vo])) - (r.center + r.transpose)) * 100 - r.tune
+        if abs(cents) < 80:  # beyond that it is a mapping question, not drift
+            out[name] = round(cents, 1)
+    TUNING.mkdir(parents=True, exist_ok=True)
+    (TUNING / f"{key.replace(':', '_')}.json").write_text(json.dumps(out, indent=0))
+    _CACHE.pop(key, None)
+    return out
+
+
+def apply_tuning(key: str, inst) -> None:
+    """Pull each sample onto its note with the measured correction (assets/tuning/<key>.json), when there is one."""
+    import json
+
+    f = TUNING / f"{key.replace(':', '_')}.json"
+    if not f.exists():
+        return
+    fix = json.loads(f.read_text())
+    for r in inst.regions:
+        c = fix.get(str(r.sample))
+        if c is not None:
+            r.tune -= c
+
+
 def instrument(key: str) -> sampler.Instrument | None:
     """The loaded instrument, or None when its library isn't installed."""
     if key not in _CACHE:
@@ -282,6 +335,8 @@ def instrument(key: str) -> sampler.Instrument | None:
             inst = sampler.Instrument(path) if path else None
         except (ValueError, OSError):
             inst = None
+        if inst is not None and key not in KITS:
+            apply_tuning(key, inst)
         if inst is not None and key in KITS and KITS[key]["choke"]:
             closed, opened = KITS[key]["choke"]["closed"], KITS[key]["choke"]["open"]
             for r in inst.regions:

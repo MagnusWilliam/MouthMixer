@@ -346,3 +346,7 @@ Lessons for writing our own songs, each measured against the reference's stems:
 - **Two keyboards, not one piano**: Color Your Night's melody is largely a digital piano layered on the high notes (it
   is 4-8 dB under the piano in the separator's digital-piano stem, the back part 15 dB under). Write the melody and the
   back part as two instruments; the back part rings on the sustain pedal.
+- **Check every sample library's tuning** (`instruments.measure_tuning()`, corrections in `assets/tuning/`): Black And
+  Green's guitar sat 10 cents sharp on average (30 at worst), enough to put a chord out of tune with itself. Pianos
+  read sharp up high on purpose (stretch tuning) and low bass notes don't read reliably: leave those alone.
+- **A pitch tracker marks a bowed note ~50 ms late** (once its pitch has settled): start such notes earlier.

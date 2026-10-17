@@ -82,3 +82,25 @@ def test_fixed_vel_part_is_one_sound_at_a_level(monkeypatch):
     ratio = np.sqrt(np.mean(soft ** 2)) / np.sqrt(np.mean(loud ** 2))
     assert abs(20 * np.log10(ratio) + 20) < 0.5  # 40 steps x 0.5 dB
     assert np.allclose(soft / ratio, loud, atol=1e-4)  # the same sound
+
+
+def test_measure_tuning_pulls_a_sharp_sample_onto_its_note(tmp_path, monkeypatch):
+    """A sample recorded 20 cents sharp is measured and corrected when the instrument loads."""
+    import soundfile as sf
+
+    from mouthmixer.arrange import instruments as I
+
+    sr = 44100
+    t = np.arange(int(1.2 * sr)) / sr
+    f = 440 * 2 ** (0.2 / 12)
+    x = 0.3 * (np.sin(2 * np.pi * f * t) + 0.3 * np.sin(4 * np.pi * f * t))
+    sf.write(str(tmp_path / "a4.wav"), np.stack([x, x]).T, sr)
+    (tmp_path / "t.sfz").write_text("<region> sample=a4.wav key=69\n")
+    monkeypatch.setitem(I.SAMPLED, "sfz:t_sharp", {"src": str(tmp_path / "t.sfz"), "gm": "x", "family": "x", "range": (60, 80)})
+    monkeypatch.setattr(I, "TUNING", tmp_path / "tuning")
+    I._CACHE.pop("sfz:t_sharp", None)
+    fix = I.measure_tuning("sfz:t_sharp")
+    assert abs(list(fix.values())[0] - 20) < 4
+    r = I.instrument("sfz:t_sharp").regions[0]
+    assert abs(r.tune + list(fix.values())[0]) < 1e-6
+    I._CACHE.pop("sfz:t_sharp", None)
