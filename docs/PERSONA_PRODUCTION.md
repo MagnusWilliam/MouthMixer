@@ -368,3 +368,7 @@ Lessons for writing our own songs, each measured against the reference's stems:
   own attack (134 of 186 notes here); only the rest slur.
 - **When a part stays wrong, test the instrument first** (render the part on every candidate, measure timbre against the
   reference). It found the flute; for the guitar all eight candidates measured alike, so its problem is the notes.
+- **Guitar transcription is limited by separation, not the transcriber**: YourMT3+ (too few guitar notes), Klangio's
+  strumming model (acoustic-trained: half the strums, no muted chops) and Basic Pitch all work from a guitar stem with
+  the electric piano bleeding in. When we write our own songs, write guitar parts from the measured style (strum on
+  the 8ths and 16ths, picked single-note lines in the verse, chord rings until the next strum) rather than copying.
