@@ -54,6 +54,11 @@ SAMPLED: dict[str, dict] = {
     # a solo violin (University of Iowa MIS 2012 arco, pp/mf/ff, sliced from its scales by arrange/slicer.py;
     # "freely available... for any projects"): Color Your Night's verse line is one violin, not a section
     "sfz:violin_solo": {"src": ("folder", "IowaViolin/arco", ""), "gm": "violin", "family": "strings", "range": (55, 100)},
+    # VSCO-2 CE flute (CC0; "LD" flute: sustain with vibrato, without, and an expressive swell): Color Your Night's
+    # verse line, which YourMT3+ hears as flute-family and whose harmonics fall away like a flute's
+    "sfz:flute": {"src": ("folder", f"{VSCO}/Woodwinds/Flute/susvib", ""), "gm": "flute", "family": "reed", "range": (60, 96)},
+    "sfz:flute_nv": {"src": ("folder", f"{VSCO}/Woodwinds/Flute/susNV", ""), "gm": "flute", "family": "reed", "range": (60, 96)},
+    "sfz:flute_exp": {"src": ("folder", f"{VSCO}/Woodwinds/Flute/expvib", ""), "gm": "flute", "family": "reed", "range": (60, 96)},
     "sfz:violins_spic": {"src": ("folder", f"{VSCO}/Strings/Violin Section/Spic", ""), "gm": "pizzicato",
                          "family": "strings", "range": (55, 100)},
     "sfz:violins_pizz": {"src": ("folder", f"{VSCO}/Strings/Violin Section/Pizz", ""), "gm": "pizzicato",

@@ -355,3 +355,10 @@ Lessons for writing our own songs, each measured against the reference's stems:
   both on one piano sample blurred them together. Pick the keyboard per part; `tools/ymt3/` labels notes by instrument.
 - **A guitar note must not stop dead** when released (Black And Green's release falls 14 dB in 50 ms): let a chord ring
   ~60 ms into the next strum and fade over ~0.25 s.
+- **Ask what an instrument is before copying it**: the separator filed Color Your Night's verse line under "violin", but
+  YourMT3+ hears it as flute-family and its harmonics fall away like a flute's (-4/-14/-18/-18 dB for harmonics 2-5; a
+  violin's 2nd harmonic is louder than its fundamental). On a flute it matched far better (tone 4.0 → 2.2 dB).
+- **Transcribe every stem a part lives in**: the electric-piano melody was mostly in the digital-piano stem; the piano
+  stem's transcription alone missed a third of it.
+- **Judge a guitar remake on its attacks** (each strum landing on one of the original's, within 50 ms): ringing chords
+  over the next strum hid 20% of the attacks. Damp the old chord in ~30 ms when the next strum lands.
