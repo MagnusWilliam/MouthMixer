@@ -332,3 +332,12 @@ Lessons for writing our own songs, each measured against the reference's stems:
   while it plays (`notefix.skyline()`, `notefix.clean_back()`).
 - **Sampled solo violin needs its bow hiss tamed** (about -8 dB above 4 kHz) and a level floor: a solo line that
   fades with every swell drops out of the mix.
+- **A guitar is not a piano** (`arrange/guitar.py`): a strum drops ~6 dB straight off the pick, fades steadily (-13.5 dB
+  at 350 ms) and stays bright as it rings, where a piano note (and a raw guitar sample) holds and darkens.
+  Upstrokes catch the top three strings, lighter. Shape every strum, widen the part, add the pick's click.
+- **Fit an instrument's tone per section**: Color Your Night's guitar sounds different in the intro and the verse
+  (one fit for both left each 5-7 dB off; per section, about 2 dB).
+- **Bowed lines are slurred** (`arrange/legato.py`): joined notes cross over past the bow attack with a short slide;
+  only notes after a break are bowed again. Sliced samples must be tuned to within a few cents (15 cents sounded sour).
+- **The piano melody is a line, not "whatever is on top"**: a top note joins it when struck alone or continuing a
+  phrase; the top of a full chord with no phrase going belongs to the back part.
