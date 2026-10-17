@@ -44,7 +44,7 @@ SAMPLED: dict[str, dict] = {
     "sfz:bass_ghost": {"src": ("bbb", [("darkblack_ghost_p_map", 1, 70), ("darkblack_ghost_f_map", 71, 127)]),
                        "gm": "finger_bass", "family": "bass", "range": (23, 67), "key_shift": 12},
     "sfz:bass_stac": {"src": ("bbb", [("darkblack_stac_map", 1, 127)]), "gm": "finger_bass", "family": "bass",
-                      "range": (23, 67), "key_shift": 12},
+                      "range": (23, 67)},  # mapped at sounding pitch, unlike the other two maps
     "sfz:guitar_clean": {"src": "FSBS-clean/EGuitarFSBS-clean SFZ+FLAC-20260807/EGuitarFSBS-clean bridge 20260807.sfz",
                          "gm": "clean_guitar", "family": "guitar", "range": (40, 88)},
     "sfz:tenor_sax": {"src": "TenorSax/TenorSaxophone-SFZ+FLAC-20200717/TenorSaxophone-20200717.sfz",
@@ -177,7 +177,9 @@ def folder_sfz(folder: Path, name_filter: str = "") -> str:
         m = _NOTE_RE.search(p.name)
         if not m:
             continue
-        key = sampler.note_number(m[1].lower() + m[2])
+        # VSCO names middle C "C3" (the Yamaha convention); note_number reads C4 = 60. Without this every VSCO
+        # instrument played an octave high (found 2026-10-16 when the user heard the strings "WAYYY too high").
+        key = sampler.note_number(m[1].lower() + m[2]) + (12 if "VSCO" in str(folder) and "Harp" not in str(folder) else 0)
         files.setdefault((key, int(m[3] or 1)), []).append(p.name)
     if not files:
         return ""

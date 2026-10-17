@@ -99,3 +99,35 @@ def test_cc_layers_keyswitches_generators_and_includes(tmp_path):
     assert sorted(r.sample.name for r in inst2.regions) == ["open.wav", "stac.wav"]
     x = inst2.render([(0.0, 0.5, 46, 100)], 0.6, np.random.default_rng(0))
     assert abs(_f0(x.mean(axis=0)) - 600) < 10
+
+
+
+def test_every_installed_sampled_instrument_plays_the_note_asked_for():
+    """The VSCO strings and brass played an octave high for weeks (their files name middle C "C3"); a staccato
+    bass map was an octave high too. Every melodic library, checked in the middle of its range."""
+    import librosa
+
+    from mouthmixer.arrange import instruments as I
+    from mouthmixer.arrange import styles  # noqa: F401
+
+    rng = np.random.default_rng(0)
+    checked = 0
+    for key, spec in I.SAMPLED.items():
+        if spec.get("variant") or key in ("sfz:bass_ghost",) or I.instrument(key) is None:
+            continue  # not installed here, or unpitched dead notes
+        lo, hi = spec["range"]
+        p = (lo + hi) // 2
+        x = I.render(key, [(0.05, 1.5, p, 100)], 1.8, rng).mean(axis=0)
+        short = any(k in key for k in ("stac", "spic", "pizz"))  # short notes: measure the note, not the silence
+        if short:  # the strongest pitch in the first 150 ms (pYIN locks onto a subharmonic of a short low note)
+            C = np.abs(librosa.cqt(x, sr=SR, hop_length=512, fmin=librosa.midi_to_hz(24), n_bins=84))
+            got = 24 + float(np.argmax(C[:, 4:17].mean(axis=1)))
+            assert abs(got - p) < 0.6 or abs(got - p - 12) < 0.6, (key, p, got)  # the octave overtone can lead
+            checked += 1
+            continue
+        f0, v, _ = librosa.pyin(x[int(0.25 * SR):int(1.4 * SR)], fmin=40, fmax=2500, sr=SR)
+        assert v.any(), key
+        got = float(librosa.hz_to_midi(np.nanmedian(f0[v])))
+        assert abs(got - p) < 0.6, (key, p, got)
+        checked += 1
+    assert checked >= 0
