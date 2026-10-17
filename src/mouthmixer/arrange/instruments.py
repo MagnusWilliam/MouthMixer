@@ -89,6 +89,12 @@ SAMPLED: dict[str, dict] = {
                        "range": (40, 88)},
     "sfz:hollow": {"src": "BlackAndGreen/Programs/04-green_twang.sfz", "gm": "clean_guitar", "family": "guitar",
                    "range": (40, 86)},
+    "sfz:gtr_black": {"src": "BlackAndGreen/Programs/07-black_twang.sfz", "gm": "clean_guitar", "family": "guitar",
+                      "range": (40, 86)},
+    "sfz:gtr_combo": {"src": "BlackAndGreen/Programs/10-combo_twang.sfz", "gm": "clean_guitar", "family": "guitar",
+                      "range": (40, 86)},
+    "sfz:gtr_black_stac": {"src": "BlackAndGreen/Programs/08-black_staccato.sfz", "gm": "clean_guitar", "family": "guitar",
+                           "range": (40, 86)},
     "sfz:hollow_stac": {"src": "BlackAndGreen/Programs/05-green_staccato.sfz", "gm": "clean_guitar", "family": "guitar",
                         "range": (40, 86)},
     "sfz:weresax": {"src": "Weresax/Weresax/Programs/Sax.sfz", "gm": "alto_sax", "family": "reed", "range": (49, 80)},
@@ -105,7 +111,7 @@ for _k, (_b, _c, _d) in VARIANTS.items():
     SAMPLED[_k] = dict(SAMPLED[_b], variant=(_b, _c, _d))
 
 SYNTH_KEYS = {f"synth:organ_{k}": ("organ", k) for k in synths.ORGANS} | \
-    {f"synth:{k}": ("synth", k) for k in synths.SYNTHS} | {f"synth:chip_{k}": ("chip", k) for k in synths.CHIPS}
+    {f"synth:{k}": ("synth", k) for k in synths.SYNTHS} | {f"synth:chip_{k}": ("chip", k) for k in synths.CHIPS} |     {f"synth:epiano_{k}": ("epiano", k) for k in synths.EPIANOS}
 # Drum kits on General MIDI drum notes.
 KITS = {
     "kit:muldjord": {"src": "MuldjordKit/MuldjordKit SFZ+FLAC-20201018/MuldjordKit 20201018.sfz", "gm": "kit:room",
@@ -451,6 +457,8 @@ def render(key: str, notes_sec: list[tuple[float, float, int, int]], total_sec: 
         kind, preset = SYNTH_KEYS[key]
         if kind == "organ":
             return synths.organ(notes_sec, total_sec, preset, rng)
+        if kind == "epiano":
+            return synths.epiano(notes_sec, total_sec, preset, rng)
         if kind == "chip":
             return synths.chip(notes_sec, total_sec, preset, rng)
         return synths.synth(notes_sec, total_sec, preset, rng)

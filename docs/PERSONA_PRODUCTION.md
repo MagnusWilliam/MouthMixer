@@ -362,3 +362,9 @@ Lessons for writing our own songs, each measured against the reference's stems:
   stem's transcription alone missed a third of it.
 - **Judge a guitar remake on its attacks** (each strum landing on one of the original's, within 50 ms): ringing chords
   over the next strum hid 20% of the attacks. Damp the old chord in ~30 ms when the next strum lands.
+- **Color Your Night's electric piano is a soft FM-style tone** (h2 -8 dB, h3 -18.5 dB, nothing above): a Rhodes's
+  weaker octave made the melody sound lower and duller. `synth:epiano_cyn` (`synths.EPIANOS`) is drawn to it.
+- **Flute lines are mostly tongued, not slurred**: where the reference's level dips at a note change the note gets its
+  own attack (134 of 186 notes here); only the rest slur.
+- **When a part stays wrong, test the instrument first** (render the part on every candidate, measure timbre against the
+  reference). It found the flute; for the guitar all eight candidates measured alike, so its problem is the notes.

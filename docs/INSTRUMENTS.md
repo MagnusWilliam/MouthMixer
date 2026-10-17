@@ -54,3 +54,6 @@ madmom and ADTOF models (non-commercial); Vital (needs an account); Decent Sampl
 Sample tuning: `instruments.measure_tuning(key)` measures each sample's pitch against its mapped note and saves
 corrections to `assets/tuning/<key>.json`, applied on load. Measured so far: `sfz:hollow` (median +10 cents, worst 30,
 corrected), `sfz:rhodes` (median +5 cents, corrected). Piano and bass were measured but left alone (stretch tuning / unreliable low readings).
+`sfz:gtr_black`, `sfz:gtr_combo`, `sfz:gtr_black_stac`: Black And Green's black guitar and combo programs (CC0), added
+2026-10-17 for the guitar comparison. `synth:epiano_cyn`: an additive electric piano drawn to Color Your Night's measured
+overtones (`synths.EPIANOS`).

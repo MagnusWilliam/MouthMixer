@@ -93,3 +93,14 @@ def test_organ_attack_swells_in():
         del SY.ORGANS["t_soft"], SY.ORGANS["t_hard"]
     first = lambda y: np.sqrt(np.mean(y[: int(0.01 * 44100)] ** 2)) / np.sqrt(np.mean(y[int(0.1 * 44100):int(0.3 * 44100)] ** 2))
     assert first(a) < 0.15 < first(b)
+
+
+def test_epiano_has_the_measured_overtones():
+    """CYN's electric piano: h2 ~8 dB and h3 ~18.5 dB under the fundamental, nothing above."""
+    y = SY.epiano([(0.0, 0.6, 69, 100)], 0.8, "cyn").mean(axis=0)
+    s = y[: int(0.25 * 44100)]
+    S = np.abs(np.fft.rfft(s * np.hanning(len(s))))
+    fr = np.fft.rfftfreq(len(s), 1 / 44100)
+    amp = lambda f: S[(fr > f * 0.98) & (fr < f * 1.02)].max()
+    db = lambda k: 20 * np.log10(amp(440 * k) / amp(440))
+    assert -11 < db(2) < -6 and -22 < db(3) < -15 and db(4) < -40

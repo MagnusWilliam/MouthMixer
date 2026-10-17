@@ -179,6 +179,45 @@ def _svf_lowpass(x: np.ndarray, cutoff: np.ndarray, res: float) -> np.ndarray:
     return out
 
 
+# Electric pianos drawn from measured overtones (dB under the fundamental for harmonics 2, 3, ...): Color Your Night's
+# verse melody is a soft FM-style electric piano, nearly pure, with a strong octave (h2 -8 dB, h3 -18.5, nothing above);
+# a Rhodes sample has a weaker octave (-16 dB), so the same notes sounded lower and duller ("not the same pitch").
+EPIANOS = {"cyn": {"harmonics_db": (-8.0, -18.5), "decay_s": 1.6, "attack_s": 0.004, "release_s": 0.18, "tine_db": -34.0}}
+
+
+def epiano(notes, total_sec: float, preset: str = "cyn", rng=None) -> np.ndarray:
+    """An additive electric piano: the fundamental and the measured harmonics, a piano-like decay (higher notes fade
+    faster), a faint tine click at the attack, a soft release."""
+    p = EPIANOS[preset]
+    rng = rng or np.random.default_rng(0)
+    n = int(total_sec * SR)
+    out = np.zeros(n)
+    amps = [1.0] + [10 ** (d / 20) for d in p["harmonics_db"]]
+    for start, length, key, vel in notes:
+        a = int(start * SR)
+        if a >= n:
+            continue
+        rel = p["release_s"]
+        m = min(int((length + rel) * SR), n - a)
+        t = np.arange(m) / SR
+        f = _hz(key)
+        x = np.zeros(m)
+        for k, amp in enumerate(amps, start=1):
+            if f * k < 16000:
+                x += amp * np.sin(2 * np.pi * f * k * t + rng.uniform(0, 2 * np.pi)) * np.exp(-t * (k - 1) * 1.5)
+        x += 10 ** (p["tine_db"] / 20) * np.sin(2 * np.pi * f * 14 * t) * np.exp(-t / 0.015) if f * 14 < 16000 else 0
+        tau = p["decay_s"] * (2 ** (-(key - 60) / 24))  # an octave up fades in ~70% of the time
+        env = np.exp(-t / tau)
+        k_ = min(int(p["attack_s"] * SR), m)
+        env[:k_] *= np.linspace(0, 1, k_)
+        r = min(int(rel * SR), m)
+        off = int(length * SR)
+        if off < m:
+            env[off:] *= np.linspace(1, 0, m - off) ** 2
+        out[a:a + m] += x * env * (0.3 + 0.7 * vel / 127) * 0.25
+    return np.stack([out, out]).astype(np.float32)
+
+
 def synth(notes, total_sec: float, preset: str = "saw_lead", rng=None) -> np.ndarray:
     p = SYNTHS[preset]
     rng = rng or np.random.default_rng(0)
