@@ -147,10 +147,13 @@ def strum(notes: list[dict], beat_of=None, spread: float = 0.011, together: floa
             pos = beat_of(t0) * 4
             up = int(round(pos)) % 2 == 1  # an off 16th: the hand is coming back up
         order = sorted(grp, key=lambda n: n["pitch"], reverse=up)
+        # one strum rings and stops as one: every string ends together, at the group's median end (notes that
+        # each kept their own transcribed length sounded like several strums layered, cut off one by one)
+        end = t0 + float(np.median([n["t"] + n["dur"] - t0 for n in grp]))
         for k, n in enumerate(order):
             m = dict(n)
             m["t"] = round(t0 + k * spread, 4)
-            m["dur"] = round(max(0.05, n["dur"] - k * spread), 4)
+            m["dur"] = round(max(0.05, end - m["t"]), 4)
             m["amp"] = n.get("amp", 0.5) * (1.0 - 0.06 * k)
             out.append(m)
     return out

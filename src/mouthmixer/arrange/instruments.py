@@ -136,10 +136,11 @@ def kit_from_choice(path: Path) -> dict:
             out[gm] = {"src": c["src"], "key": c["key"], "cc": {int(k): v for k, v in (c["cc"] or {}).items()} or None,
                        "curve": c["curve"], **({"env": c["env"]} if c.get("env") else {}),
                        **({"cut_at_len": True} if piece == "hh" else {})}
-    if "hh" in ch:  # the open hat: the same hat program with CC4 up, its length as played, cut by the closed one
+    if "hh" in ch:  # the open hat from the same kit as the closed one, its length as played, cut by the closed one
         c = ch["hh"]
-        out[46] = {"src": c["src"], "key": 46, "cc": {4: 127}, "curve": c["curve"], "cut_at_len": True,
-                   "choked_by": (42, 44)}
+        mul = "Muldjord" in c["src"]  # MuldjordKit has its own open-hat key; Unruly's hat opens with CC4
+        out[46] = {"src": c["src"], "key": 53 if mul else 46, "cc": None if mul else {4: 127}, "curve": c["curve"],
+                   "cut_at_len": True, "choked_by": (42, 44)}
     return out
 
 
