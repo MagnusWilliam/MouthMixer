@@ -145,3 +145,12 @@ def test_every_reference_song_builds_both_takes_with_a_lead_to_mute():
                     out = sum(1 for _, _, p, _ in t.notes if not lo <= p <= hi)
                     assert out <= 0.05 * len(t.notes), (key, take, t.name)
         assert key in R.TRIMS
+
+
+def test_register_compound_instrument_keys():
+    from mouthmixer.arrange.styles import INSTRUMENTS
+    from mouthmixer.studio import refkit as K
+
+    for key in ("gtr:sfz:hollow@cyn", "legato:sfz:flute", "sfz:bass_finger@cyn_heavy", "synth:organ_cyn@cyn"):
+        K.register(key)
+        assert INSTRUMENTS[key] == INSTRUMENTS[key.split(":", 1)[1].split("@")[0] if key.startswith(("gtr:", "legato:")) else key.split("@")[0]]

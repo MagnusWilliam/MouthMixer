@@ -372,3 +372,16 @@ Lessons for writing our own songs, each measured against the reference's stems:
   strumming model (acoustic-trained: half the strums, no muted chops) and Basic Pitch all work from a guitar stem with
   the electric piano bleeding in. When we write our own songs, write guitar parts from the measured style (strum on
   the 8ths and 16ths, picked single-note lines in the verse, chord rings until the next strum) rather than copying.
+
+## 12. Paint the City, written from the dissection (2026-10-17)
+
+`refsongs.paint_the_city` (takes A: FM electric-piano lead; B: flute lead) is the first song built from the measured
+parts: kit:cyn's groove with ghost snares at their measured levels, the click-free finger bass in its two modes, the
+acoustic piano back part, the FM electric piano where the reference plays it, the measured organ for the hook, the
+flute (slurred / tongued), and the guitar through `gtr:` (play_guitar). Lessons from checking it like the reference:
+- **refkit's hat velocities assume a velocity-layered kit**: through kit:cyn (velocity = dB) they sat ~25 dB down and
+  the mix lost its top (drums' centroid 3.4 kHz vs the reference's 5.5). Lift hats ~22 steps for kit:cyn.
+- **Put an instrumental's lead where the reference's instrument plays, not in a singer's range**: a nearly pure
+  electric piano at Bb3 had no 1-4 kHz presence (the critic: "the melody is buried"); at Bb4-F5 it sits right.
+- Compound instrument keys (`gtr:`, `legato:`, `@curve`) must be registered (`refkit.register`, done by
+  `refsongs.T`) so the critic and MIDI export know their ranges.

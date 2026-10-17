@@ -21,7 +21,7 @@ from .production import build_song
 
 
 def T(name: str, role: str, inst: str, notes: list, pan: float = 0.0) -> Track:
-    return Track(name, role, inst, sorted(notes), pan=pan)
+    return Track(name, role, K.register(inst), sorted(notes), pan=pan)
 
 
 # ==================================================================================================
@@ -184,64 +184,118 @@ def hollow_hour(variant: str = "A", seed: int = 1):
 
 
 # ==================================================================================================
-# 2. Paint the City (after Color Your Night): night city-pop funk in Db major
+# 2. Paint the City (after Color Your Night): night city-pop funk in B-flat minor, built from the dissection
 # ==================================================================================================
-# Measured: 95.7 BPM, straight 16ths; the grand piano is the main instrument (-8.8, held chords); bass -4.7
-# (9 staccato notes a bar, 0.08 beats, mono), drums -9.1, guitar -17.6 (a few chops), other -10 (Groove Holmes
-# jazz organ, strings), vocals -5.9. The same energy the whole song. Chords every two beats: vi7 to V, ii7 to
-# iii7, IVmaj7 to II.
+# The listening proofs (listening/color-your-night, rounds 1-16; PERSONA_PRODUCTION 11) measured the reference
+# part by part, and this take is written from those measurements, not from the stem profile alone:
+# - 95.7 BPM, B-flat minor, 16ths swung ~0.62. Chords move i-III, vii-IV, VI-i, iv-V; the chorus leans on VI-v.
+# - Drums never change: kick on 1, the last 16th of 2, 3, its "and", and a pickup; snare 2 and 4 with a ghost just
+#   after 3 (~30 dB down) and one before 4 (~16 dB down); hats on 8ths with two 16ths, open on the "and" of 4.
+#   kit:cyn reads velocity as dB, so these are the measured levels.
+# - Bass (finger, click removed): busy and short in verses (~10 notes a bar), relaxed and longer in choruses, gone
+#   in the breakdown.
+# - Two keyboards: an acoustic piano back part (two low chords a bar, ringing on the pedal; pushes in choruses; the
+#   hook up high when no lead plays) and a soft FM electric piano for the melody where a singer would be.
+# - The intro hook is an organ (Leslie at 4.7 Hz, a 45 ms swell); a flute answers in the chorus gaps and carries the
+#   breakdown (tongued, slurred where notes touch); the guitar is quiet colour: short strums, on the measured style.
+# - Few parts at once, each in its lane: bass F1-F2, piano Gb2-Eb4 (the organ's soft verse chords with it), the
+#   lead Bb4-F5 where the reference's electric piano plays, flute answers and the high hook above.
+
+PTC_VERSE = ["Bbm9|Db6", "Abm7|Eb7sus4", "Gbmaj7|Fm7", "Ebm7|F7"]
+PTC_CHORUS = ["Gbmaj7|Fm7", "Ebm7|Ab7", "Dbmaj7|Bbm7", "Cm7b5|F7"]
+PTC_HOOK = ("3' - - - - - . 2' 1' - - - . . 7 1' | 2' - - - - - . 1' 7 - - - . . 5 7 | "
+            "1' - - - - - . 7 6 - - - . . 5 6 | 7 - - - 5 - - - #7 - - - . . 2' 3'")
+PTC_VERSE_TUNE = [
+    ". . 5 . 1' . 7 . 5 - - . 4 . 3 . | 4 . 5 . 3 - - - - - . . . . . . | "
+    ". . 5 . 1' . 7 . 5 - - . 3' . 2' . | 1' - - - 7 . 6 . 5 - - - . . . .",
+    ". . 5 . 1' . 7 . 5 - - . 4 . 3 . | 4 . 5 . 6 - 5 . 4 - 3 - . . . . | "
+    ". . 3 . 4 . 5 . 6 - 5 . 4 . 3 . | 2 - - - 1 - - - #7, - - - . . . ."]
+PTC_CHORUS_TUNE = [
+    "3' - - . 2' . 1' . 2' - - - . . 1' 2' | 3' - - . 2' . 1' . 7 - - - . . 5 6 | "
+    "1' - - . 7 . 6 . 7 - - . 1' . 2' . | 3' - - - 2' - - - . . . . . . . .",
+    "3' - - . 2' . 1' . 2' - - - . . 1' 2' | 3' - - . 2' . 1' . 7 - - - . . 5 6 | "
+    "1' - - . 7 . 6 . 5 - - . 6 . #7 . | 1' - - - - - - - . . . . . . . ."]
+PTC_ANSWER = ". . . . . . . . . . 3 . 4 . 5 ."  # the flute's reply in beats 3-4 of the lead's long notes
+PTC_BREAK = ["5 - - - - - 4 - 3 - - - 1 - - - | 2 - - - 3 - 4 - 5 - - - - - - - | "
+             "6 - - - 5 - 4 - 3 - - - 2 - 3 - | 4 - - - - - - - . . . . . . . .",
+             "5 - - - - - 4 - 3 - - - 1 - - - | 2 - - - 3 - 4 - 5 - 6 - 7 - - - | "
+             "1' - - - 7 - 6 - 5 - - - 4 - 3 - | 1 - - - - - - - . . . . . . . ."]
+PTC_HIGH = ". . 7 . 5' . . . . . 7 . 5' . . ."  # the high keys figure in the last chorus (Ab5 / F6 every two beats)
+
 
 def paint_the_city(variant: str = "A", seed: int = 2):
     rng = np.random.default_rng(seed)
-    form = [("Intro", "intro", 8, 2), ("Verse 1", "verse", 8, 2), ("Verse 1b", "verse", 8, 2), ("Hook 1", "chorus", 8, 3),
-            ("Verse 2", "verse", 8, 2), ("Hook 2", "chorus", 8, 3), ("Break", "break", 8, 1), ("Hook 3", "chorus", 8, 3),
-            ("Hook 4", "chorus", 8, 3), ("Outro", "outro", 4, 1)]
-    progs = {"intro": ["Gbmaj7|Fm7", "Bbm7|Ab", "Gbmaj7|Fm7", "Ebm7|Ab7sus4"],
-             "verse": ["Gbmaj7|Fm7", "Bbm7|Ab", "Gbmaj7|Fm7", "Ebm7|Ab7sus4"],
-             "chorus": ["Dbmaj7|Ebm7", "Fm7|Bbm7", "Gbmaj7|Ebmaj7", "Fm7|F7", "Bbm7|Ab", "Gbmaj7|Fm7", "Ebm7|Ab7sus4", "Dbmaj7"],
-             "break": ["Bbm7", "Ebm7|Ab", "Bbm7", "Gbmaj7|F7"], "outro": ["Gbmaj7|Fm7", "Ebm7|Ab7sus4", "Dbmaj7", "Dbmaj7"]}
-    plan = K.Plan(95.7, 1, "major", form, progs)
-    kit = {1: {"kick": "x.......x.......", "snare": "....r.......r...", "hat": "x.h.x.h.x.h.x.h."},
-           2: {"kick": ["x.x....x.......x", "x.x....x..x....."], "snare": ["....x.......x...", "....x..g....x..g"],
-               "hat": ["x.h.xhxxh.x.xhxx", "x.h.xhxxh.x.x.ox"]},
-           3: {"kick": ["x.x....x.......x", "x.x....x..x....x"], "snare": ["....X.......X...", "....X..g....X.g."],
-               "hat": ["xhxhxhxxhhxhxhxo", "xhxhxhxxhhxhxhxx"]}}
-    drums = K.drums(plan, kit, rng)
-    bpat = {1: "R.......R.....5.", 2: ["R..R.ROR.RO.R.R.", "R..R.RRO.R5.R.OA"], 3: ["R..R.ROR.RO.R.RA", "R.OR.RRO.R5.ROOA"]}
-    bass, ghost = K.bass(plan, {k: [p.replace("R.R.", "RDR.") for p in (v if isinstance(v, list) else [v])]
-                                for k, v in bpat.items()}, lo=25, legato=0.38, rng=rng)
-    piano = K.comp(plan, {1: "x-------x-------", 2: ["x--x--x---x-----", "x--x--x---x--x--"],
-                          3: ["x--x--x---x--x--", "X--x--x-x-x--x--"]}, lo=54, hi=73, size=4, vel=84, left_hand=True, rng=rng)
-    organ = K.comp(plan, {2: "x---------------", 3: ["x-------x-------", "x-----------x---"], 1: "x---------------"},
-                   lo=58, hi=79, size=4, vel=72, rng=rng)
-    guitar = K.comp(plan, {2: "....x.......x...", 3: ["....x..x....x...", "....x.......x..x"]}, lo=64, hi=81, size=3,
-                    vel=82, short=0.14, rng=rng)
-    strings = K.pad(plan, (3,), lo=62, hi=86, vel=60)
-    phrases = {"verse": [". . 3 5 6 - 5 3 | 2 - 1 - . . . . | . . 3 5 6 - 1' 6 | 5 - - - . . . .",
-                         ". . 3 5 6 - 5 3 | 2 - 1 - . 1 2 3 | 4 - 3 2 1 - 2 - | 5, - - - . . . ."],
-               "chorus": ["1' - 7 5 . 5 6 1' | 2' - 1' 6 . . 5 6 | 1' - 7 6 5 - 3 - | 5 - 3 - 2 - . .",
-                          "1' - 7 5 . 5 6 1' | 2' - 1' 6 . 6 1' 2' | 3' - 2' 1' 6 - 5 - | 1' - - - - - . ."]}
-    lead_inst = "sfz:weresax" if variant == "A" else "synth:virus_lead"
-    lead = K.humanise(K.lengthen(K.fit(_lead(plan, phrases, 60 if variant == "A" else 72), plan), 0.26), rng, 4)
-    # take B adds the sax as an answer in the hooks under the synth lead
-    answer = []
-    if variant == "B":
-        for s in plan.secs:
-            if s.kind == "chorus":
-                for bar in range(1, s.bars, 2):
-                    answer += K.melody(plan, s.start + bar, ". . . . 5 6 1' 6", base=60, vel=84)
-        answer = K.humanise(K.fit(answer, plan), rng, 4)
-    rev, boom = K.risers(plan)
-    tracks = [T("Drums", "drums", "kit:band", drums), T("Bass", "bass", "sfz:bass_tight", bass),
-              T("Bass ghost notes", "bass", "sfz:bass_ghost", ghost),
-              T("Piano", "comp", "sfz:piano", piano, pan=-0.1), T("Organ", "pad", "synth:organ_jazz", organ, pan=0.25),
-              T("Guitar", "comp", "sfz:hollow_stac", guitar, pan=0.55), T("Strings", "pad", "sfz:violins", strings, pan=-0.2),
-              T("Lead: " + ("sax" if variant == "A" else "synth"), "lead", lead_inst, lead),
-              T("Sax answers", "counter", "sfz:weresax", answer, pan=-0.35),
-              T("Reverse crash", "fx", "sfx:reverse_crash", rev), T("Boom", "fx", "sfx:boom", boom)]
-    cats = {"Drums": "drums", "Bass": "bass", "Bass ghost notes": "bass", "Piano": "piano", "Guitar": "guitar",
-            "Lead: sax": "lead", "Lead: synth": "lead"}
-    gains = {"Bass ghost notes": -5, "Reverse crash": -8, "Boom": -6, "Sax answers": -3}
+    form = [("Intro", "intro", 8, 2), ("Verse 1", "verse", 8, 1), ("Verse 2", "verse", 8, 2), ("Chorus 1", "chorus", 8, 3),
+            ("Instrumental", "solo", 8, 3), ("Breakdown", "break", 8, 1), ("Verse 3", "verse", 8, 2),
+            ("Chorus 2", "chorus", 8, 3), ("Chorus 3", "chorus", 8, 3), ("Outro", "outro", 8, 2)]
+    progs = {"intro": PTC_VERSE, "verse": PTC_VERSE, "chorus": PTC_CHORUS, "solo": PTC_VERSE, "break": PTC_VERSE,
+             "outro": PTC_VERSE}
+    plan = K.Plan(95.7, 10, "minor", form, progs, swing16=0.62)
+    groove = {"kick": "x......xx.x....x", "snare": ["....x....g..x...", "....x....g..xh.."], "hat": "x.x.x.xxx.x.xxo."}
+    kit = {1: groove, 2: groove, 3: groove,
+           "outro": {"kick": "x.......x.......", "snare": "....x.......x...", "hat": "x.x.x.x.x.x.x.x."}}
+    drums = K.drums(plan, kit, rng, fills="")
+    # kit:cyn reads velocity as dB under its loud hits (0.5 dB a step); refkit's hat velocities were made for a
+    # velocity-layered kit and put the hats ~25 dB down: the mix lost its top (centroid 3.4 kHz vs the reference's 5.5)
+    hats = {K.DRUM["hat"], K.DRUM["open"], K.DRUM["pedal"]}
+    drums = [(s_, l_, k_, min(127, v_ + 22)) if k_ in hats else (s_, l_, k_, v_) for s_, l_, k_, v_ in drums]
+    busy_p = ["R..R.ROR.RO.R.R.", "R..R.RRO.R5.R.OA"]
+    busy = {1: busy_p, 2: busy_p, 3: busy_p}
+    bass_v, _ = K.bass(plan, busy, lo=29, legato=0.45, rng=rng)
+    bass_c, _ = K.bass(plan, {3: ["R...R..5R...R.O.", "R...R..5R..OR..A"]}, lo=27, legato=0.8, rng=rng)
+    bass = [n for n in bass_v if plan.sec_at(int(n[0] // 4)).kind not in ("chorus", "break")] + \
+           [n for n in bass_c if plan.sec_at(int(n[0] // 4)).kind == "chorus"]
+    piano = K.comp(plan, {1: "x-------x-------", 2: "x-------x-------", 3: ["x-----x---x--x--", "x--x--x---x-----"]},
+                   lo=46, hi=64, size=4, vel=70, rng=rng, pedal=True)
+    piano = [n for n in piano if plan.sec_at(int(n[0] // 4)).kind != "solo"]
+    tune = lambda texts, kind, base, vel, **kw: K.fit([n for s in plan.secs if s.kind == kind for k, bar in
+                                                      enumerate(range(0, s.bars, 4))
+                                                      for n in K.melody(plan, s.start + bar, texts[k % len(texts)],
+                                                                        base=base, grid=0.25, vel=vel)], plan)
+    # the melody where Color Your Night's electric piano plays it (median MIDI 73), not a singer's range: low, a
+    # nearly pure tone has no presence (the critic: "the melody is buried"), and a flute's lowest note is C4
+    lead_v = tune(PTC_VERSE_TUNE, "verse", 70, 96)
+    lead_c = tune(PTC_CHORUS_TUNE, "chorus", 70, 100)
+    lead = K.humanise(K.lengthen(lead_v + lead_c, max_gap=0.4, overlap=0.0), rng, 4)
+    hook_in = [n for s in plan.secs if s.kind in ("intro", "outro") for bar in range(0, s.bars, 4)
+               for n in K.melody(plan, s.start + bar, PTC_HOOK, base=60, grid=0.25, vel=100)]
+    organ = K.humanise(K.lengthen(K.fit(hook_in, plan), max_gap=2.0, overlap=0.0), rng, 3)
+    # the organ also holds the chords softly under the lead in verses 2 and 3 (the reference's "other" enters there)
+    organ_pad = [n for n in K.pad(plan, (2,), lo=53, hi=66, size=3, vel=54) if plan.sec_at(int(n[0] // 4)).kind == "verse"
+                 and plan.sec_at(int(n[0] // 4)).energy == 2]
+    # the piano takes the hook up high when no lead plays (the reference's keyboard lead: +4 dB, Db5-C6)
+    piano_lead = K.humanise(K.lengthen(K.fit([n for s in plan.secs if s.kind == "solo" for bar in range(0, s.bars, 4)
+                                              for n in K.melody(plan, s.start + bar, PTC_HOOK, base=72, grid=0.25,
+                                                                vel=108)], plan), max_gap=1.0, overlap=0.05), rng, 4)
+    piano_solo_bed = [n for n in K.comp(plan, {3: "x-------x-------"}, lo=46, hi=62, size=3, vel=62, rng=rng, pedal=True)
+                      if plan.sec_at(int(n[0] // 4)).kind == "solo"]
+    answers = [n for s in plan.secs if s.kind == "chorus" for bar in range(1, s.bars, 2)
+               for n in K.melody(plan, s.start + bar, PTC_ANSWER, base=70, grid=0.25, vel=88)]
+    flute_break = [n for s in plan.secs if s.kind == "break" for k, bar in enumerate(range(0, s.bars, 4))
+                   for n in K.melody(plan, s.start + bar, PTC_BREAK[k % 2], base=70, grid=0.25, vel=96)]
+    # held notes touch (slurred); a rest between them is a breath (tongued)
+    flute = K.humanise(K.lengthen(K.fit(answers + flute_break, plan), max_gap=0.0, overlap=0.0), rng, 4)
+    high = K.fit([n for s in plan.secs if s.name in ("Chorus 2", "Chorus 3") for bar in range(s.bars)
+                  for n in K.melody(plan, s.start + bar, PTC_HIGH, base=70, grid=0.25, vel=84)], plan)
+    # the guitar: quiet short strums on the measured style (an 8th and a 16th push, top three strings on the upstroke)
+    guitar = [n for n in K.comp(plan, {2: ["..x...x...x..x..", "..x...x.x.x....."], 3: ["..x...x...x..x..", "..x.x.x...x..x.."]},
+                                lo=56, hi=69, size=4, vel=86, short=0.16, rng=rng)
+              if plan.sec_at(int(n[0] // 4)).kind in ("verse", "chorus", "outro") and plan.sec_at(int(n[0] // 4)).energy >= 2]
+    ep, fl = "synth:epiano_cyn", "legato:sfz:flute"
+    lead_inst, hook_inst = (ep, "synth:organ_cyn@cyn") if variant == "A" else ("legato:sfz:flute", "synth:organ_cyn@cyn")
+    answer_inst = fl if variant == "A" else ep
+    tracks = [T("Drums", "drums", "kit:cyn", drums), T("Bass", "bass", "sfz:bass_finger@cyn_heavy", bass),
+              T("Piano", "comp", "sfz:piano@cyn", piano + piano_solo_bed, pan=-0.12),
+              T("Piano lead", "counter", "sfz:piano@cyn", piano_lead, pan=-0.05),
+              T("Lead: " + ("electric piano" if variant == "A" else "flute"), "lead", lead_inst, lead),
+              T("Organ hook", "counter", hook_inst, organ, pan=0.1), T("Organ pad", "pad", hook_inst, organ_pad, pan=0.2),
+              T("Flute" if variant == "A" else "Electric piano answers", "counter", answer_inst, flute, pan=-0.2),
+              T("High keys", "counter", ep, high, pan=0.25),
+              T("Guitar", "comp", "gtr:sfz:hollow@cyn", guitar, pan=0.35)]
+    cats = {"Drums": "drums", "Bass": "bass", "Piano": "piano", "Piano lead": "piano", "Guitar": "guitar",
+            "Lead: electric piano": "lead", "Lead: flute": "lead"}
+    gains = {"Organ pad": -8, "High keys": -4, "Flute": -2, "Electric piano answers": -2, "Piano lead": 4, "Organ hook": 0}
+    TRIMS["paint_the_city"] = {"guitar": -3.0}  # profiled like the reference, the guitar sat 3 dB over its -17.6
     return plan, tracks, gains, cats
 
 
@@ -492,8 +546,8 @@ SONGS = {
                     "takes": {"A": "synth lead, sampled break, double-tracked guitars, acid synth",
                               "B": "violin lead, more piano"}},
     "paint_the_city": {"title": "Paint the City", "build": paint_the_city, "refs": ["color-your-night"],
-                       "pack": "persona_city", "takes": {"A": "sax lead, grand piano, jazz organ",
-                                                         "B": "synth lead with sax answers"}},
+                       "pack": "persona_city", "takes": {"A": "FM electric piano lead, organ hook, flute answers",
+                                                         "B": "flute lead, organ hook, electric piano answers"}},
     "high_tide": {"title": "High Tide", "build": high_tide, "refs": ["full-moon-full-life"], "pack": "persona_city",
                   "takes": {"A": "synth lead, overdriven guitars throughout",
                             "B": "violin lead, clean guitar verses, overdrive in the chorus"}},
@@ -512,7 +566,6 @@ SONGS = {
 # Group trims (dB) from the like-for-like check: the first takes, split into six stems and profiled exactly as their
 # references were (2026-10-16), sat this far from the reference's levels (reference minus ours).
 TRIMS = {"hollow_hour": {"drums": 1.8, "guitar": 1.8, "piano": -3.3},
-         "paint_the_city": {"drums": 2.1, "bass": 1.6},
          "high_tide": {"drums": 2.0, "piano": 2.2},
          "down_to_the_wire": {"drums": 1.0, "piano": 2.5},
          "lunchbell": {"drums": 2.8, "bass": -4.0, "guitar": 2.0, "piano": -1.5},

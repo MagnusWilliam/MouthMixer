@@ -144,6 +144,22 @@ def toned(base: str, name: str) -> str:
     return key
 
 
+def register(key: str) -> str:
+    """Make a compound instrument key known everywhere (ranges, families, MIDI export) as its base instrument:
+    playing modes ('gtr:', 'legato:') and tone curves ('@name') wrap a base the catalogue already has."""
+    from ..arrange.instruments import MODES
+    from ..arrange.styles import INSTRUMENTS
+
+    base = key
+    for m in MODES:
+        if base.startswith(m):
+            base = base[len(m):]
+    base = base.split("@", 1)[0]
+    if key not in INSTRUMENTS and base in INSTRUMENTS:
+        INSTRUMENTS[key] = INSTRUMENTS[base]
+    return key
+
+
 def humanise(notes: list, rng, vel_sd: float = 5.0) -> list:
     return [(s, l_, p, int(np.clip(v + rng.normal(0, vel_sd), 1, 127))) for s, l_, p, v in notes]
 

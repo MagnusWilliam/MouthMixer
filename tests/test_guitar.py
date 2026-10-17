@@ -44,3 +44,31 @@ def test_shape_without_fade_keeps_long_notes():
     raw = _note(1.5)
     y = G.shape(raw, fade=None)
     assert _db(y, 1.3, 1.4) - _db(y, 0.0, 0.01) > -6  # a long chord still rings at 1.3 s
+
+
+def test_guitar_mode_strums_and_damps():
+    """`gtr:` plays a chord as one swept strum and damps it when the next strum lands."""
+    from mouthmixer.arrange import instruments as I
+
+    if not I.available("sfz:hollow"):
+        return
+    chord = [(0.0, 2.0, p, 100) for p in (52, 59, 64, 67)] + [(0.5, 1.0, p, 100) for p in (57, 62, 66, 69)]
+    y = I.render("gtr:sfz:hollow", chord, 2.0, np.random.default_rng(0))
+    assert y.shape == (2, int(2.0 * SR))
+    assert np.corrcoef(y[0], y[1])[0, 1] < 0.95  # widened
+    import librosa
+
+    C = np.abs(librosa.cqt(y.mean(axis=0), sr=SR, hop_length=512, fmin=librosa.midi_to_hz(24), n_bins=84))
+    f = lambda t: int(t * SR / 512)
+    e52 = C[52 - 24, f(0.7):f(0.9)].mean() / C[52 - 24, f(0.1):f(0.3)].mean()
+    assert e52 < 0.3  # the first chord's low E is damped by the second strum
+
+
+def test_legato_mode_renders():
+    from mouthmixer.arrange import instruments as I
+
+    if not I.available("sfz:flute"):
+        return
+    y = I.render("legato:sfz:flute", [(0.0, 0.5, 70, 90), (0.5, 0.5, 72, 90), (1.2, 0.4, 70, 90)], 1.8, np.random.default_rng(0))
+    assert y.shape[1] == int(1.8 * SR) and np.abs(y).max() > 0.01
+    assert I.handles("legato:sfz:flute") and I.handles("gtr:sfz:hollow@cyn")

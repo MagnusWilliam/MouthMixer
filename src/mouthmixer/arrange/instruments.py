@@ -422,20 +422,70 @@ def sfx(key: str, notes_sec, total_sec: float, rng) -> np.ndarray:
     return out
 
 
+MODES = ("gtr:", "legato:")  # playing modes on top of an instrument (see render)
+
+
+def _base(key: str) -> str:
+    for m in MODES:
+        if key.startswith(m):
+            return key[len(m):]
+    return key
+
+
+def play_guitar(key: str, notes_sec, total_sec: float, rng, damp: float = 0.03, letgo: float = 0.12) -> np.ndarray:
+    """A strummed electric, played like one (arrange/guitar.py, Color Your Night's guitar measured): notes starting
+    together are one strum, its strings swept low to high ~6 ms apart; each strum gets the pick's click; the next
+    strum damps the last in `damp` s (ringing over it hid the new attack), a chord let go fades in `letgo` s (a sample's
+    own release stopped dead); the part is widened."""
+    from . import guitar as GT
+
+    n_total = int(total_sec * SR)
+    out = np.zeros((2, n_total), np.float32)
+    groups: list[list] = []
+    for nt in sorted(notes_sec, key=lambda x: x[0]):
+        if groups and nt[0] - groups[-1][0][0] <= 0.03:
+            groups[-1].append(nt)
+        else:
+            groups.append([nt])
+    starts = [g[0][0] for g in groups]
+    for i, g in enumerate(groups):
+        t0 = g[0][0]
+        nxt = starts[i + 1] if i + 1 < len(starts) else t0 + 4.0
+        held = max(l for _, l, _, _ in g)
+        dur = min(held, nxt - t0)
+        cut = nxt - t0 <= held
+        fade = damp if cut else letgo
+        length = min(dur + fade, (n_total - int(t0 * SR)) / SR)
+        if length <= 0.03:
+            continue
+        sweep = len({p for _, _, p, _ in g}) > 1 and max(s for s, _, _, _ in g) - t0 < 1e-3
+        ns = [((k * 0.006 if sweep else s - t0), dur + 0.4, p, v)
+              for k, (s, l, p, v) in enumerate(sorted(g, key=lambda x: x[2]))]
+        buf = render(key, ns, length, rng)
+        buf = GT.shape(buf, fade=None, max_boost_db=0.0, pick_db=6.0)
+        f0 = int(dur * SR)
+        if f0 < buf.shape[1]:
+            buf[:, f0:] *= (np.cos(np.linspace(0, np.pi / 2, buf.shape[1] - f0)) ** 2)[None, :]
+        a = int(t0 * SR)
+        m = min(buf.shape[1], n_total - a)
+        out[:, a:a + m] += buf[:, :m]
+    return GT.widen(out)
+
+
 def available(key: str) -> bool:
-    key = key.split("@", 1)[0]
+    key = _base(key).split("@", 1)[0]
     if key in SYNTH_KEYS or key in SFX:
         return True
     return instrument(key) is not None
 
 
 def handles(key: str) -> bool:
-    key = key.split("@", 1)[0]
+    key = _base(key).split("@", 1)[0]
     return key in SAMPLED or key in KITS or key in SYNTH_KEYS or key in SFX
 
 
 def fallback(key: str) -> str:
-    key = key.split("@", 1)[0]
+    key = _base(key).split("@", 1)[0]
     if key in SYNTH_KEYS or key in SFX:
         return key
     return (SAMPLED.get(key) or KITS.get(key))["gm"]
@@ -443,7 +493,17 @@ def fallback(key: str) -> str:
 
 def render(key: str, notes_sec: list[tuple[float, float, int, int]], total_sec: float, rng) -> np.ndarray:
     """notes_sec: (start s, length s, key, velocity). Returns (2, n) float32 with the instrument's own effects.
-    `base@name`: the base instrument through the tone curve fitted to a reference (arrange/tone.py)."""
+    `base@name`: the base instrument through the tone curve fitted to a reference (arrange/tone.py).
+    `gtr:<key>`: strummed like a guitar (`play_guitar`). `legato:<key>`: notes that touch (gap <= 20 ms) are slurred,
+    the rest tongued / bowed afresh (arrange/legato.py)."""
+    if key.startswith("gtr:"):
+        return play_guitar(key[4:], notes_sec, total_sec, rng)
+    if key.startswith("legato:"):
+        from . import legato
+
+        base = key[7:]
+        return legato.render(lambda l, p, v: render(base, [(0.0, l, p, v)], l + 0.4, rng), list(notes_sec), total_sec,
+                             join_gap=0.02, skip=0.06)
     if "@" in key:
         from . import tone
 
