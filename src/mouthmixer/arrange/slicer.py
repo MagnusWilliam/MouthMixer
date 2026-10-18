@@ -94,3 +94,32 @@ def slice_scale(path: Path, lo: int, hi: int, floor_db: float = -40.0, in_tune: 
             seg[:, -f:] *= np.linspace(1, 0, f)
             out.append((k, seg))
     return out
+
+
+def trim_note(path: Path, midi: int, floor_db: float = -45.0, in_tune: bool = True) -> np.ndarray | None:
+    """One recorded note (a library that ships a file per note, e.g. Iowa's 2012+ sets): the loudest sounding stretch,
+    with its lead-in and a short tail, tuned onto `midi` exactly. None if the pitch read is over half a semitone off."""
+    import soundfile as sf
+
+    y, sr = sf.read(str(path), always_2d=True)
+    if sr != SR:
+        import librosa
+
+        y = librosa.resample(y.T, orig_sr=sr, target_sr=SR).T
+    y = y.T.astype(np.float32)
+    mono = y.mean(axis=0)
+    segs = segments(mono, floor_db, min_len=0.15)
+    if not segs:
+        return None
+    a, b = max(segs, key=lambda s: s[1] - s[0])
+    p = pitch_of(mono[a:b], midi, midi)
+    if p is None or abs(p - midi) > 0.5:
+        return None
+    seg = y[:, max(0, a - int(0.01 * SR)):b + int(0.15 * SR)].copy()
+    if in_tune and abs(p - midi) > 0.03:
+        from scipy.signal import resample
+
+        seg = resample(seg, int(round(seg.shape[1] * 2 ** ((p - midi) / 12))), axis=1).astype(np.float32)
+    f = min(int(0.1 * SR), seg.shape[1])
+    seg[:, -f:] *= np.linspace(1, 0, f)
+    return seg

@@ -59,6 +59,10 @@ SAMPLED: dict[str, dict] = {
     "sfz:flute": {"src": ("folder", f"{VSCO}/Woodwinds/Flute/susvib", ""), "gm": "flute", "family": "reed", "range": (60, 96)},
     "sfz:flute_nv": {"src": ("folder", f"{VSCO}/Woodwinds/Flute/susNV", ""), "gm": "flute", "family": "reed", "range": (60, 96)},
     "sfz:flute_exp": {"src": ("folder", f"{VSCO}/Woodwinds/Flute/expvib", ""), "gm": "flute", "family": "reed", "range": (60, 96)},
+    # a bright, full-voiced trumpet (University of Iowa MIS 2014, B-flat trumpet, fortissimo with vibrato, one file per
+    # note, trimmed and tuned by slicer.trim_note; "freely available for any projects"): Pull the Trigger's trumpet is far
+    # brighter than VSCO's (its 2nd-3rd harmonics 11-14 dB over the fundamental)
+    "sfz:trumpet_ff": {"src": ("folder", "IowaTrumpet/ff", ""), "gm": "trumpet", "family": "brass", "range": (52, 86)},
     "sfz:violins_spic": {"src": ("folder", f"{VSCO}/Strings/Violin Section/Spic", ""), "gm": "pizzicato",
                          "family": "strings", "range": (55, 100)},
     "sfz:violins_pizz": {"src": ("folder", f"{VSCO}/Strings/Violin Section/Pizz", ""), "gm": "pizzicato",

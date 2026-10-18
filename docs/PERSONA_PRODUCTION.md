@@ -393,3 +393,12 @@ flute (slurred / tongued), and the guitar through `gtr:` (play_guitar). Lessons 
   dynamics only. `sfz:hollow_dry` (no drive), `gtrm:` (mono).
 - **Every song: an instrumental take and a suggested-vocal take** (`synth:vocal_guide` sings the melody in a singer's
   range as the "lead"; the lead instrument doubles it quietly).
+
+## 13. Pull the Trigger dissection (2026-10-17)
+
+`listening/pull-the-trigger/report.html`. **146 BPM straight, not a 97.5 shuffle** (the tracker heard the 8ths as
+triplets; the snare locks to two beats only at 146): check a shuffle reading against the backbeat's periodicity. Bar line
+from crash accents and the tom fills just before them. Instruments by YourMT3+ census + shoot-out: sax section (tenor sax
+matches), a bright trumpet (VSCO 13-17 dB short of its overtones; the Iowa fortissimo trumpet `sfz:trumpet_ff` 6.6),
+strings as a spiccato riff (spiccato violins within 1.3 dB), acoustic piano. Horns only in intro and choruses, hitting with
+the kick's accents.
