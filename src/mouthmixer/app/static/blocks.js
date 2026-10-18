@@ -38,6 +38,32 @@ const row = id => P.rows.find(r => r.id === id);
 const refOf = () => P.ref && REFS.find(r => r.slug === P.ref.slug);
 const instr = id => S.instruments.find(i => i.id === id);
 const family = r => r.kind === "drum" ? "drum" : r.kind === "audio" ? "voice" : (instr(r.sound) || {}).family || "keys";
+function normGain(b, layer) {  // to a standard peak: 0.9 for a hard hit, a softer layer proportionally under it
+  let pk = 0; for (let c = 0; c < b.numberOfChannels; c++) { const d = b.getChannelData(c); for (let i = 0; i < d.length; i += 4) pk = Math.max(pk, Math.abs(d[i])); }
+  const want = 0.9 * Math.pow(layer / 110, 0.8);
+  return pk > 1e-4 ? Math.min(16, want / pk) : 1;
+}
+// Your parts' finishing stage: a finished song is mastered loud; raw parts next to it sound small. Gentle glue
+// compression, then makeup gain into a limiter (fast, high ratio, just under full scale) so peaks never distort.
+function finishBus(ctx, out) {
+  const input = ctx.createGain(), glue = ctx.createDynamicsCompressor(), make = ctx.createGain(), lim = ctx.createDynamicsCompressor();
+  glue.threshold.value = -16; glue.ratio.value = 2; glue.attack.value = 0.02; glue.release.value = 0.25; glue.knee.value = 10;
+  make.gain.value = Math.pow(10, 2 / 20);  // gentle: a full band of your parts already sits near a mastered song
+  lim.threshold.value = -1.5; lim.ratio.value = 20; lim.attack.value = 0.002; lim.release.value = 0.1; lim.knee.value = 0;
+  input.connect(glue); glue.connect(make); make.connect(lim); lim.connect(out);
+  return { input };
+}
+// A vocal take's level evened out on playback (whatever the mic level was): its loud moments to about -14 dBFS,
+// at most +24 dB, never over -1 dBFS peak. Worked out once per take; the recording itself is untouched.
+const TAKE_GAIN = new WeakMap();
+function takeGain(b) {
+  if (TAKE_GAIN.has(b)) return TAKE_GAIN.get(b);
+  const d = b.getChannelData(0), hop = Math.round(b.sampleRate * 0.05), rms = []; let pk = 0;
+  for (let i = 0; i + hop <= d.length; i += hop) { let e = 0; for (let k = i; k < i + hop; k += 2) { e += d[k] * d[k]; pk = Math.max(pk, Math.abs(d[k])); } rms.push(Math.sqrt(e / (hop / 2))); }
+  rms.sort((x, y) => x - y); const loud = rms[Math.floor(rms.length * 0.95)] || 0;
+  const g = loud > 1e-5 ? Math.min(Math.pow(10, 24 / 20), Math.pow(10, -16 / 20) / loud, pk > 0 ? Math.pow(10, -1 / 20) / pk : 1) : 1;
+  TAKE_GAIN.set(b, g); return g;
+}
 const FX0 = { lowcut: true, presence: 3, smooth: 0.5, reverb: 0.18, echo: 0.1 };  // a vocal's sound: simple and kind
 
 // A vocal's sound, live: low cut (rumble, mic thumps) -> presence (clearer, forward) -> smooth (compression: quiet and
@@ -121,8 +147,9 @@ const Eng = {
     if (this.ctx) { if (this.ctx.state === "suspended") this.ctx.resume().catch(() => {}); return; }
     this.ctx = new AudioContext({ latencyHint: "interactive" });
     this.master = this.ctx.createGain(); this.master.connect(this.ctx.destination);
+    this.mine = finishBus(this.ctx, this.master);  // your parts -> glue + loudness -> out
   },
-  gainFor(id, map) { if (!map[id]) { const g = this.ctx.createGain(); g.connect(this.master); map[id] = g; } return map[id]; },
+  gainFor(id, map) { if (!map[id]) { const g = this.ctx.createGain(); g.connect(map === this.rowGain ? this.mine.input : this.master); map[id] = g; } return map[id]; },
   sampleKey(sound, pitch, vel) { return `${sound}|${pitch}|${vel >= 88 ? 110 : 64}`; },
   sampleFor(r, n) {  // which rendered note to play for this note: in the instrument's range, an octave shift if needed
     if (r.kind === "drum") return { sound: r.sound, pitch: r.drum, rate: 1 };
@@ -133,7 +160,8 @@ const Eng = {
   load(sound, pitch, vel) {
     const k = this.sampleKey(sound, pitch, vel);
     if (!this.buf[k]) this.buf[k] = fetch(`/api/blocks/sample?sound=${encodeURIComponent(sound)}&pitch=${pitch}&vel=${vel >= 88 ? 110 : 64}`)
-      .then(r => r.arrayBuffer()).then(a => this.ctx.decodeAudioData(a)).then(b => (this.buf[k] = b)).catch(() => (delete this.buf[k], null));
+      .then(r => r.arrayBuffer()).then(a => this.ctx.decodeAudioData(a)).then(b => { b.norm = normGain(b, vel >= 88 ? 110 : 64); return (this.buf[k] = b); })
+      .catch(() => (delete this.buf[k], null));
     return this.buf[k];
   },
   rebuild() {  // all notes of the song as one sorted event list (cheap; done after every edit)
@@ -175,8 +203,9 @@ const Eng = {
     if (off < 0) { when -= off; dur += off; off = 0; }
     if (dur <= 0.01 || off >= b.duration) return;
     const src = ctx.createBufferSource(), g = ctx.createGain(); src.buffer = b;
-    g.gain.setValueAtTime(0, when); g.gain.linearRampToValueAtTime(1, when + 0.006);
-    g.gain.setValueAtTime(1, when + Math.max(0.006, dur - 0.012)); g.gain.linearRampToValueAtTime(0, when + dur);
+    const lv = takeGain(b);
+    g.gain.setValueAtTime(0, when); g.gain.linearRampToValueAtTime(lv, when + 0.006);
+    g.gain.setValueAtTime(lv, when + Math.max(0.006, dur - 0.012)); g.gain.linearRampToValueAtTime(0, when + dur);
     src.connect(g); g.connect(dest || this.fx[e.r].input); src.start(when, off, dur + 0.01);
     if (ctx === this.ctx) { this.live.add(src); src.onended = () => this.live.delete(src); }
   },
@@ -250,7 +279,7 @@ const Eng = {
     const s = this.sampleFor(r, e.n), b = this.buf[this.sampleKey(s.sound, s.pitch, e.n[3])];
     if (!b || b.then) return;  // still loading (first play of a new sound)
     const src = this.ctx.createBufferSource(); src.buffer = b; src.playbackRate.value = s.rate;
-    const g = this.ctx.createGain(); g.gain.value = Math.min(1.4, e.n[3] / (e.n[3] >= 88 ? 110 : 64));
+    const g = this.ctx.createGain(); g.gain.value = (b.norm || 1) * Math.min(1.4, e.n[3] / (e.n[3] >= 88 ? 110 : 64));
     src.connect(g); g.connect(this.rowGain[r.id]);
     src.start(when);
     if (e.len > 0) { const end = when + e.len * spb(); g.gain.setValueAtTime(g.gain.value, end); g.gain.linearRampToValueAtTime(0.0001, end + 0.07); src.stop(end + 0.09); }
@@ -957,15 +986,15 @@ async function exportWav() {
   await Eng.init(); toast("Mixing…", 20000);
   const sr = 44100, end = Math.max(...Eng.events.map(e => e.beat + Math.max(e.len, e.audio ? e.dur / spb() : 1)), 4) * spb() + 3, oc = new OfflineAudioContext(2, Math.ceil(end * sr), sr);
   const solo = P.rows.some(r => r.solo), gains = {};
-  const chains = {};
+  const chains = {}, bus = finishBus(oc, oc.destination);
   for (const r of P.rows) {
-    const g = oc.createGain(); g.gain.value = (r.mute || (solo && !r.solo)) ? 0 : (r.vol ?? 0.8); g.connect(oc.destination); gains[r.id] = g;
+    const g = oc.createGain(); g.gain.value = (r.mute || (solo && !r.solo)) ? 0 : (r.vol ?? 0.8); g.connect(bus.input); gains[r.id] = g;
     if (r.kind === "audio") { chains[r.id] = vocalChain(oc, g); chains[r.id].set(r.fx); }
   }
   for (const e of Eng.events) {
     if (e.audio) { await Eng.loadAudio(e.id); Eng.playAudio(e, e.beat * spb(), 0, oc, chains[e.r].input); continue; }
     const r = row(e.r), s = Eng.sampleFor(r, e.n), b = await Eng.load(s.sound, s.pitch, e.n[3]); if (!b) continue;
-    const src = oc.createBufferSource(); src.buffer = b; src.playbackRate.value = s.rate; const g = oc.createGain(); g.gain.value = Math.min(1.4, e.n[3] / (e.n[3] >= 88 ? 110 : 64));
+    const src = oc.createBufferSource(); src.buffer = b; src.playbackRate.value = s.rate; const g = oc.createGain(); g.gain.value = (b.norm || 1) * Math.min(1.4, e.n[3] / (e.n[3] >= 88 ? 110 : 64));
     src.connect(g); g.connect(gains[r.id]); const when = e.beat * spb(); src.start(when);
     if (e.len > 0) { const t = when + e.len * spb(); g.gain.setValueAtTime(g.gain.value, t); g.gain.linearRampToValueAtTime(0.0001, t + 0.07); src.stop(t + 0.09); }
   }
