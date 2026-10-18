@@ -378,7 +378,19 @@ def transcribe(y: np.ndarray, sr: int, mode: str) -> list[list[float]]:
             return []
         pk = np.array([float(np.max(np.abs(y[int(t * sr):int((t + 0.05) * sr)]), initial=0.0)) for t in on])
         top = float(pk.max()) or 1.0
-        return [[round(float(t), 4), int(np.clip(40 + 87 * p / top, 20, 127))] for t, p in zip(on, pk)]
+        # how long each sound rings: until its loudness falls to a quarter of its peak (a short "ts" vs a long "tsss"),
+        # stopping at the next sound
+        hop = int(0.005 * sr)
+        env = np.sqrt(np.convolve(y ** 2, np.ones(hop) / hop, mode="same"))
+        out = []
+        for k, (t, p) in enumerate(zip(on, pk)):
+            i0, i1 = int(t * sr), int(min(on[k + 1] if k + 1 < len(on) else t + 2.0, t + 2.0) * sr)
+            seg = env[i0:i1]
+            top_i = int(np.argmax(seg[: int(0.03 * sr)])) if len(seg) else 0
+            below = np.nonzero(seg[top_i:] < 0.25 * (seg[top_i] if len(seg) else 0))[0]
+            dur = ((top_i + below[0]) if len(below) else len(seg)) / sr
+            out.append([round(float(t), 4), int(np.clip(40 + 87 * p / top, 20, 127)), round(float(dur), 3)])
+        return out
     from ..analysis import melody, pitch
 
     tr = pitch.track(y, sr)

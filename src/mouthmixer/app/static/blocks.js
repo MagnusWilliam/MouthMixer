@@ -64,6 +64,11 @@ function takeGain(b) {
   const g = loud > 1e-5 ? Math.min(Math.pow(10, 24 / 20), Math.pow(10, -16 / 20) / loud, pk > 0 ? Math.pow(10, -1 / 20) / pk : 1) : 1;
   TAKE_GAIN.set(b, g); return g;
 }
+// Hi-hats: a note's length is how open it is. Short = closed; longer = the open hat, choked after that length (like
+// closing the pedal); a new hat hit cuts off a ringing one, as on a real hi-hat.
+const HATS = new Set([42, 44, 46]);
+const isHat = r => r && r.kind === "drum" && HATS.has(r.drum);
+const OPEN_FROM = 0.3;  // beats: from here up a hat note plays open
 const FX0 = { lowcut: true, presence: 3, smooth: 0.5, reverb: 0.18, echo: 0.1 };  // a vocal's sound: simple and kind
 
 // A vocal's sound, live: low cut (rumble, mic thumps) -> presence (clearer, forward) -> smooth (compression: quiet and
@@ -152,7 +157,7 @@ const Eng = {
   gainFor(id, map) { if (!map[id]) { const g = this.ctx.createGain(); g.connect(map === this.rowGain ? this.mine.input : this.master); map[id] = g; } return map[id]; },
   sampleKey(sound, pitch, vel) { return `${sound}|${pitch}|${vel >= 88 ? 110 : 64}`; },
   sampleFor(r, n) {  // which rendered note to play for this note: in the instrument's range, an octave shift if needed
-    if (r.kind === "drum") return { sound: r.sound, pitch: r.drum, rate: 1 };
+    if (r.kind === "drum") return { sound: r.sound, pitch: isHat(r) ? (n[1] >= OPEN_FROM ? 46 : 42) : r.drum, rate: 1 };
     const i = instr(r.sound) || { low: 21, high: 108 }; let p = Math.round(n[2]), q = p;
     while (q < i.low) q += 12; while (q > i.high) q -= 12;
     return { sound: r.sound, pitch: q, rate: Math.pow(2, (p - q) / 12) };
@@ -180,7 +185,7 @@ const Eng = {
       for (const [bStart, from, to, p] of expanded(r)) for (const n of tidyNotes(p)) {
         const t = bStart * 4 + n[0], tq = Math.round(t * 4) / 4;  // a hit a hair early still belongs to its bar
         if (tq < from * 4 || tq >= to * 4) continue;
-        ev.push({ beat: t, len: r.kind === "drum" ? 0 : n[1], n, r: r.id });
+        ev.push({ beat: t, len: r.kind === "drum" ? (isHat(r) && n[1] >= OPEN_FROM ? n[1] : 0) : n[1], n, r: r.id, hat: isHat(r) });
         const s = this.sampleFor(r, n); this.load(s.sound, s.pitch, n[3]);
       }
     }
@@ -282,6 +287,10 @@ const Eng = {
     const g = this.ctx.createGain(); g.gain.value = (b.norm || 1) * Math.min(1.4, e.n[3] / (e.n[3] >= 88 ? 110 : 64));
     src.connect(g); g.connect(this.rowGain[r.id]);
     src.start(when);
+    if (e.hat) {
+      if (this.lastHat && this.lastHat.until > when) { const o = this.lastHat.g.gain; o.cancelScheduledValues(when); o.setValueAtTime(o.value, when); o.linearRampToValueAtTime(0.0001, when + 0.03); }
+      this.lastHat = { g, until: e.len > 0 ? when + e.len * spb() + 0.06 : when + 0.3 };
+    }
     if (e.len > 0) { const end = when + e.len * spb(); g.gain.setValueAtTime(g.gain.value, end); g.gain.linearRampToValueAtTime(0.0001, end + 0.07); src.stop(end + 0.09); }
     this.live.add(src); src.onended = () => this.live.delete(src);
   },
@@ -291,7 +300,7 @@ const Eng = {
     o.connect(g); g.connect(this.master); o.start(when); o.stop(when + 0.06);
   },
   preview(r, pitch) {
-    const n = [0, 0.4, pitch, 100], s = this.sampleFor(r, n);
+    const n = [0, isHat(r) ? 0.2 : 0.4, pitch, 100], s = this.sampleFor(r, n);
     Promise.resolve(this.load(s.sound, s.pitch, 100)).then(b => { if (!b) return; this.note({ r: r.id, n, len: 0.4 }, this.ctx.currentTime + 0.01); });
   },
 };
@@ -415,7 +424,8 @@ const Rec = {
       if (L && local > span - 0.3 && Eng.segs.some(s => s.pass === pass + 1)) { pass += 1; local = 0; }
       local = Math.max(0, local);
       const key = L ? pass : 0;
-      const nn = mode === "drum" ? [local, 0.25, r.drum, n[1]] : [local, n[1] / spb(), snapPitch(n[2]), n[3]];
+      const hatLen = isHat(r) && n[2] ? Math.max(0.25, Math.round(n[2] / spb() * 4) / 4) : 0.25;
+      const nn = mode === "drum" ? [local, isHat(r) ? hatLen : 0.25, r.drum, n[1]] : [local, n[1] / spb(), snapPitch(n[2]), n[3]];
       (takes[key] = takes[key] || []).push(nn);
     }
     const list = Object.keys(takes).sort((x, z) => x - z).map(k => takes[k]).filter(t => t.length);
@@ -727,7 +737,7 @@ function drawEditor() {
     <label class="mut">Grid <select id="gridSel">${[[0.25, "1/16"], [0.5, "1/8"], [1 / 3, "triplet"], [1, "1/4"]].map(([v, l]) => `<option value="${v}" ${Math.abs((p.grid || 0.25) - v) < 1e-3 ? "selected" : ""}>${l}</option>`).join("")}</select></label>
     ${r.kind === "pitch" ? `<button id="octDn" title="Everything an octave down">Oct −</button><button id="octUp">Oct +</button><label class="mut"><input type="checkbox" id="snapKey" ${P.snapKey ? "checked" : ""}> recordings snap to the key</label>` : ""}
     <button id="loopBlk" title="Loop this block and play">⟲ Loop it</button><button id="clearBlk">Clear notes</button>
-    <span class="mut">${r.kind === "drum" ? "Click a box: add / remove a hit · Shift+click: softer / louder" : "Click: add a note · drag: move · drag its right end: longer · right-click: delete"}</span>`;
+    <span class="mut">${isHat(r) ? "Click: add / remove a hit · drag right from a hit: open it up (longer = more open) · Shift+click: softer / louder" : r.kind === "drum" ? "Click a box: add / remove a hit · Shift+click: softer / louder" : "Click: add a note · drag: move · drag its right end: longer · right-click: delete"}</span>`;
   if (r.kind === "drum") drawSteps(b, p, r); else drawRoll(b, p, r);
 }
 $("#edbar").addEventListener("click", e => {
@@ -788,12 +798,17 @@ function drawSteps(b, p, r) {  // one lane per drum row; this block's row editab
     const y = 4 + i * 26, mine = dr.id === r.id;
     g.fillStyle = mine ? "#e9e7e2" : "#7d7a73"; g.font = "12px system-ui"; g.fillText(dr.name, 6, y + 16);
     const hits = {};
-    if (mine) for (const n of tidyNotes(p)) hits[Math.round(n[0] * 4)] = n[3];
+    const lens = {};
+    if (mine) for (const n of tidyNotes(p)) { hits[Math.round(n[0] * 4)] = n[3]; lens[Math.round(n[0] * 4)] = n[1]; }
     else for (const [bs, from, to, q] of expanded(dr)) for (const n of tidyNotes(q)) { const a = Math.round((bs * 4 + n[0]) * 4) / 4, t = a - b.bar * 4; if (t >= 0 && t < p.bars * 4 && a >= from * 4 && a < to * 4) hits[Math.round(t * 4)] = n[3]; }
     for (let s = 0; s < steps; s++) {
       const x = 110 + s * W, v = hits[s];
       g.fillStyle = s % 16 === 0 ? "#3b3f4a" : s % 4 === 0 ? "#30333c" : "#272a31"; g.fillRect(x + 1, y, W - 2, 22);
       if (v) { g.fillStyle = mine ? `hsl(18 70% ${30 + v / 127 * 35}%)` : "rgba(160,160,170,.45)"; g.fillRect(x + 2, y + 1 + (mine ? (1 - v / 127) * 12 : 6), W - 4, mine ? 20 - (1 - v / 127) * 12 : 8); }
+    }
+    if (mine && isHat(dr)) for (const [st, ln] of Object.entries(lens)) if (ln >= OPEN_FROM) {  // an open hat: a tail as long as it rings
+      const x = 110 + (+st) * W, w = ln * 4 * W; g.fillStyle = "rgba(242,193,78,.55)"; g.fillRect(x + W - 2, y + 8, Math.max(0, w - W), 6);
+      g.fillStyle = "#f2c14e"; g.font = "10px system-ui"; g.fillText("open", x + 3, y + 30 > y + 22 ? y + 21 : y + 21);
     }
   });
 }
@@ -825,6 +840,12 @@ $("#edc").addEventListener("mousedown", e => {
     if (!dr || s < 0 || s >= p.bars * 16) return;
     if (dr.id !== r.id) { sel.row = dr.id; toast(`That's the ${dr.name} row: click one of its blocks to edit it.`); return; }
     const at = tidyNotes(p).findIndex(n => Math.round(n[0] * 4) === s);
+    if (isHat(r) && at >= 0 && !e.shiftKey) {  // a hat: drag right from a hit to open it up (click without dragging removes it)
+      const x0 = e.clientX, orig = p.notes[at][1]; let moved = false; hist.undo.push(JSON.stringify(P)); hist.redo = [];
+      const mv = ev => { const d = Math.round((ev.clientX - x0) / Ed.cellW); if (d !== 0) moved = true; p.notes[at][1] = Math.max(0.25, Math.min(p.bars * 4, (1 + Math.max(0, d)) / 4)); drawEditor(); };
+      const up = () => { removeEventListener("mousemove", mv); removeEventListener("mouseup", up); if (!moved) { p.notes.splice(at, 1); } else { p.notes[at][1] = p.notes[at][1] || orig; } after(); };
+      addEventListener("mousemove", mv); addEventListener("mouseup", up); return;
+    }
     change(() => {
       if (at >= 0 && e.shiftKey) { const v = p.notes[at][3]; p.notes[at][3] = v > 100 ? 45 : v > 70 ? 118 : 85; }
       else if (at >= 0) p.notes.splice(at, 1);
