@@ -659,7 +659,11 @@ function boxSelect(e) {
   };
   const up = ev => {
     removeEventListener("mousemove", mv); removeEventListener("mouseup", up); box.remove();
-    if (!moved) { if (!e.shiftKey) { SEL.clear(); drawTimeline(); } return; }
+    if (!moved) {  // a plain click: end the selection without redrawing (a redraw between the two clicks of a
+      // double-click replaced the element under the mouse, so the double-click that makes a new block never fired)
+      if (!e.shiftKey && SEL.size) { SEL.clear(); for (const el of tl.querySelectorAll(".blk.sel")) if (el.dataset.blk !== sel.block) el.classList.remove("sel"); }
+      return;
+    }
     const R = { l: Math.min(e.clientX, ev.clientX), r: Math.max(e.clientX, ev.clientX), t: Math.min(e.clientY, ev.clientY), b: Math.max(e.clientY, ev.clientY) };
     if (!e.shiftKey) SEL.clear();
     for (const el of tl.querySelectorAll(".blk")) { const q = el.getBoundingClientRect(); if (q.right > R.l && q.left < R.r && q.bottom > R.t && q.top < R.b) SEL.add(el.dataset.blk); }
