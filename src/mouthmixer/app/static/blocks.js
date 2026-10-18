@@ -161,8 +161,10 @@ const Eng = {
     this.ctx = new AudioContext({ latencyHint: "interactive" });
     this.master = this.ctx.createGain(); this.master.connect(this.ctx.destination);
     this.mine = finishBus(this.ctx, this.master);  // your parts -> glue + loudness -> out
+    this.myBus = this.ctx.createGain(); this.myBus.connect(this.mine.input);      // "Your parts" volume
+    this.refBus = this.ctx.createGain(); this.refBus.connect(this.master);        // "Original" volume
   },
-  gainFor(id, map) { if (!map[id]) { const g = this.ctx.createGain(); g.connect(map === this.rowGain ? this.mine.input : this.master); map[id] = g; } return map[id]; },
+  gainFor(id, map) { if (!map[id]) { const g = this.ctx.createGain(); g.connect(map === this.rowGain ? this.myBus : this.refBus); map[id] = g; } return map[id]; },
   sampleKey(sound, pitch, vel) { return `${sound}|${pitch}|${vel >= 88 ? 110 : 64}`; },
   sampleFor(r, n) {  // which rendered note to play for this note: in the instrument's range, an octave shift if needed
     if (r.kind === "drum") return { sound: r.sound, pitch: isHat(r) ? (n[1] >= OPEN_FROM ? 46 : 42) : r.drum, rate: 1 };
@@ -198,6 +200,7 @@ const Eng = {
       }
     }
     ev.sort((a, b) => a.beat - b.beat); this.events = ev;
+    this.myBus.gain.value = P.myVol ?? 1; this.refBus.gain.value = P.refVol ?? 1;
     const ref = refOf();
     if (ref) for (const st of ref.stems) { const o = P.ref.stems[st.id]; const g = this.gainFor(st.id, this.refGain); g.gain.value = o && o.on ? (o.vol ?? 0.8) : 0; }
     const end = Math.max(16, ...P.blocks.map(b => b.bar + (pat(b.pattern) || { bars: 0 }).bars),
@@ -508,7 +511,7 @@ function drawTimeline() {
   h += `</div></div>`;
   const ref = refOf();
   if (P.ref) {
-    h += `<div class="row grp"><div class="hd"><b style="color:var(--ref)">Original: ${esc(ref ? ref.title : P.ref.slug)}</b><button data-act="refquick" title="Switch groups of the original's parts at once">Quick ▾</button><button data-act="refmore" title="Separate drums, horns, strings…">${P.ref.showAll ? "Fewer parts" : "More parts"}</button><button data-act="refset" title="Line it up">Align</button></div><div class="lane" style="width:${W}px"></div></div>`;
+    h += `<div class="row grp"><div class="hd"><b style="color:var(--ref)">Original: ${esc(ref ? ref.title : P.ref.slug)}</b><label class="mut" title="Volume of all the original's parts at once" style="font-size:.85em">All <input type="range" min="0" max="1.5" step="0.05" value="${P.refVol ?? 1}" data-act="refall"></label><button data-act="refquick" title="Switch groups of the original's parts at once">Quick ▾</button><button data-act="refmore" title="Separate drums, horns, strings…">${P.ref.showAll ? "Fewer parts" : "More parts"}</button><button data-act="refset" title="Line it up">Align</button></div><div class="lane" style="width:${W}px"></div></div>`;
     if (ref) for (const st of ref.stems) {
       const o = P.ref.stems[st.id] || {};
       if (!P.ref.showAll && !st.id.startsWith("sw/") && !st.id.startsWith("vox/") && !o.on) continue;
@@ -519,7 +522,7 @@ function drawTimeline() {
         <div class="lane" style="width:${W}px"><canvas class="refenv" data-env="${st.id}" data-on="${o.on ? 1 : 0}" width="${Math.min(W, 32000)}" height="${VIEW.rowh - 6}" style="position:absolute;left:0;top:3px;width:${W}px;height:${VIEW.rowh - 6}px"></canvas></div></div>`;
     }
   }
-  h += `<div class="row grp"><div class="hd"><b>Your parts</b><button data-act="myquick" title="Mute / unmute groups of your parts at once">Quick ▾</button><button data-act="adddrum">+ Drum</button><button data-act="addinst">+ Instrument</button><button data-act="addvox" title="Record your voice (kept as audio, with a vocal sound)">+ Vocal</button></div><div class="lane" style="width:${W}px"></div></div>`;
+  h += `<div class="row grp"><div class="hd"><b>Your parts</b><label class="mut" title="Volume of all your parts at once" style="font-size:.85em">All <input type="range" min="0" max="1.5" step="0.05" value="${P.myVol ?? 1}" data-act="myall"></label><button data-act="myquick" title="Mute / unmute groups of your parts at once">Quick ▾</button><button data-act="adddrum">+ Drum</button><button data-act="addinst">+ Instrument</button><button data-act="addvox" title="Record your voice (kept as audio, with a vocal sound)">+ Vocal</button></div><div class="lane" style="width:${W}px"></div></div>`;
   for (const r of P.rows) {
     const opts = r.kind === "audio" ? `<span class="mut" style="font-size:.85em">your voice</span>` : r.kind === "drum"
       ? `<select data-act="drum" title="${esc((S.drums.find(d => d.note === r.drum) || {}).name || "")}">${S.drums.map(d => `<option value="${d.note}" ${d.note === r.drum ? "selected" : ""}>${esc(d.name)}</option>`).join("")}</select><select data-act="kit" title="${esc((S.kits.find(k => k.id === r.sound) || {}).name || "")}">${[...new Set(S.kits.map(k => k.group))].map(gr => `<optgroup label="${esc(gr)}">${S.kits.filter(k => k.group === gr).map(k => `<option value="${k.id}" ${k.id === r.sound ? "selected" : ""} title="${esc(k.name)}">${esc(gr.startsWith("Persona") ? k.name : k.name.split(" (")[0])}</option>`).join("")}</optgroup>`).join("")}</select>`
@@ -707,6 +710,16 @@ $("#scroll").addEventListener("change", e => {
   if (act === "drum") change(() => { r.drum = +t.value; r.name = S.drums.find(d => d.note === r.drum).name; for (const p of P.patterns.filter(p => p.row === r.id)) p.notes.forEach(n => n[2] = r.drum); });
   if (act === "kit") change(() => r.sound = t.value);
   if (act === "inst") change(() => { r.sound = t.value; });
+});
+$("#scroll").addEventListener("input", e => {
+  const a = e.target.dataset.act;
+  if (a === "refall" && Eng.refBus) Eng.refBus.gain.value = +e.target.value;
+  if (a === "myall" && Eng.myBus) Eng.myBus.gain.value = +e.target.value;
+});
+$("#scroll").addEventListener("change", e => {
+  const a = e.target.dataset.act;
+  if (a === "refall") change(() => P.refVol = +e.target.value);
+  if (a === "myall") change(() => P.myVol = +e.target.value);
 });
 $("#scroll").addEventListener("input", e => { const t = e.target; if (t.dataset.act === "vol" || t.dataset.act === "refvol") { const r = t.closest("[data-row]"); if (r && Eng.rowGain[r.dataset.row]) Eng.rowGain[r.dataset.row].gain.value = +t.value; const f = t.closest("[data-ref]"); if (f && Eng.refGain[f.dataset.ref]) Eng.refGain[f.dataset.ref].gain.value = +t.value; } });
 $("#scroll").addEventListener("dblclick", e => { const n = e.target.closest('[data-act="rename"]'); if (!n) return; const r = row(n.closest("[data-row]").dataset.row), v = prompt("Row name:", r.name); if (v) change(() => r.name = v); });
@@ -1061,7 +1074,8 @@ async function exportWav() {
   await Eng.init(); toast("Mixing…", 20000);
   const sr = 44100, end = Math.max(...Eng.events.map(e => e.beat + Math.max(e.len, e.audio ? e.dur / spb() : 1)), 4) * spb() + 3, oc = new OfflineAudioContext(2, Math.ceil(end * sr), sr);
   const solo = P.rows.some(r => r.solo), gains = {};
-  const chains = {}, bus = finishBus(oc, oc.destination);
+  const chains = {}, fin = finishBus(oc, oc.destination), bus = { input: oc.createGain() };
+  bus.input.gain.value = P.myVol ?? 1; bus.input.connect(fin.input);
   for (const r of P.rows) {
     const g = oc.createGain(); g.gain.value = (r.mute || (solo && !r.solo)) ? 0 : (r.vol ?? 0.8); g.connect(bus.input); gains[r.id] = g;
     if (r.kind === "audio") { chains[r.id] = vocalChain(oc, g); chains[r.id].set(r.fx); }
