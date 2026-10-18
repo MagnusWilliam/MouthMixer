@@ -93,11 +93,21 @@ def build(r: dict, variant: str = "A", seed: int = 2):
         stabs = K.comp(plan, {"chorus": "s.....s.......s.", "intro": "s.....s.......s.", "outro": "s.....s.......s."},
                        lo=58, hi=74, size=3, vel=100, short=0.3, rng=rng)
         top = [(s, l, p + 12, v) for s, l, p, v in stabs if p == max(q for t, _, q, _ in stabs if abs(t - s) < 0.05)]
-        tracks += [T("Horns: sax", "counter", "sfz:tenor_sax", stabs, pan=-0.3), T("Horns: trumpet", "counter", "sfz:trumpet_ff", top, pan=0.3)]
+        tracks.append(T("Horns: sax", "counter", "sfz:tenor_sax", stabs, pan=-0.3))
+        if r.get("horn_trumpet", True):
+            tracks.append(T("Horns: trumpet", "counter", "sfz:trumpet_ff", top, pan=0.3))
     if r.get("strings_riff"):
         riff = K.comp(plan, {"chorus": ".x..x..x.x..x..x", "solo": ".x..x..x.x..x..x"}, lo=55, hi=79, size=2, vel=90,
                       short=0.14, rng=rng)
         tracks.append(T("Strings (spiccato riff)", "comp", "sfz:violins_spic", riff, pan=0.2))
+    # a proper intro (the user: Color Your Night "comes in with their melody, and then brings in the drums and other
+    # instruments after a short moment"): the hook alone over a soft bed for the first bars, the band entering after
+    solo_bars = r.get("intro_solo_bars", 2)
+    for t in tracks:
+        if t.role in ("drums", "bass") or t.name in ("Guitar", "Strings (spiccato riff)", "Horns: sax", "Horns: trumpet"):
+            t.notes = [n for n in t.notes if n[0] >= solo_bars * 4]
+        elif t.name == "Piano":  # the bed: the low piano, softer
+            t.notes = [(s_, l_, p_, v_ - 14) if s_ < solo_bars * 4 else (s_, l_, p_, v_) for s_, l_, p_, v_ in t.notes]
     cats = {"Drums": "drums", "Bass": "bass", "Piano": "piano", "Piano solo": "piano", "Piano high layer": "piano",
             "Guitar": "guitar", "Suggested vocal (guide, with rap)": "lead"}
     cats.update({t.name: "lead" for t in tracks if t.name.startswith("Lead: ")})
@@ -129,11 +139,11 @@ RECIPES = {
     # 1. the guitar's turn: a picked riff is the hook (the dissection's verse guitar, a single-note line), F minor
     "neon_undertow": {
         "title": "Neon Undertow", "inspired": "Color Your Night (Persona 5 Royal)", "bpm": 94.0, "tonic": 5, "bass_lo": 29,
-        "piano_lo": 48, "lead_base": 65, "hook_base": 60, "guitar_base": 60, "hook_name": "guitar riff",
+        "piano_lo": 48, "lead_base": 65, "hook_base": 60, "guitar_base": 60, "hook_name": "organ (guitar riff under it)",
         "verse": ["Fm9|Ab6", "Dbmaj7|C7sus4", "Bbm7|Eb7", "Abmaj7|C7"],
         "chorus": ["Dbmaj7|Cm7", "Bbm7|Eb7", "Abmaj7|Fm7", "Dbmaj7|C7"],
         "hook": "1 . 3 . 4 . 5 . 7 . 5 . 4 . 3 . | 1 - - - . . 7, . 1 . 3 . . . . . | 1 . 3 . 4 . 5 . 1' . 7 . 5 . 4 . | 5 - - - 4 - 3 - . . . . . . . .",
-        "hook_inst": "gtrm:sfz:hollow_dry",
+        "hook_inst": ORG,  # the organ sets the melody (the user's note on Color Your Night); the guitar riff colours under it
         "guitar_riff": "1 . . 3 . 4 . . 5 . . 4 . 3 . . | 1 . . 7, . 1 . . 3 . . . . . . . | 1 . . 3 . 4 . . 5 . . 7 . 1' . . | 5 . . 4 . 3 . . 1 . . . . . . .",
         "verse_tune": [". . 1 . 3 . 4 . 5 - - - 4 . 3 . | 1 - - - . . . . . . . . . . . . | . . 1 . 3 . 4 . 5 - - - 7 . 1' . | 7 - 5 - 4 - - - . . . . . . . .",
                        ". . 1 . 3 . 4 . 5 - - - 4 . 3 . | 4 - 3 - 1 - - - . . . . . . . . | . . 3 . 4 . 5 . 7 - 5 - 4 . 3 . | 1 - - - - - - - . . . . . . . ."],
@@ -144,11 +154,11 @@ RECIPES = {
     # 2. Color Your Night's keys and groove with Pull the Trigger's horn section and spiccato strings, G minor
     "afterglow_avenue": {
         "title": "Afterglow Avenue", "inspired": "Color Your Night + Pull the Trigger (Persona 5 / Royal)", "bpm": 98.0,
-        "tonic": 7, "bass_lo": 31, "piano_lo": 50, "lead_base": 67, "hook_base": 62, "hook_name": "horn line",
+        "tonic": 7, "bass_lo": 31, "piano_lo": 50, "lead_base": 67, "hook_base": 62, "hook_name": "organ",
         "verse": ["Gm9|Bb6", "Ebmaj7|D7", "Cm9|F7", "Bbmaj7|D7"],
         "chorus": ["Ebmaj7|D7", "Gm7|F7", "Cm9|Bb6", "Am7b5|D7"],
         "hook": "5 . . 5 . . 7 . 1' . . . 7 . 5 . | 4 . . 4 . . 5 . 3 - - - . . . . | 5 . . 5 . . 7 . 1' . . . 3' . 2' . | 1' - - - 7 - 5 - . . . . . . . .",
-        "hook_inst": "sfz:trumpet_ff", "horns": True, "strings_riff": True,
+        "hook_inst": ORG, "horns": True, "horn_trumpet": False, "strings_riff": True,  # trumpets didn't suit it
         "verse_tune": [". . 5 . 5 . 4 . 3 - - . 1 . 3 . | 4 - - - 3 - - - . . . . . . . . | . . 5 . 5 . 4 . 3 - - . 5 . 7 . | 1' - - - 7 - - - . . . . . . . .",
                        ". . 5 . 5 . 4 . 3 - - . 1 . 3 . | 4 - 5 - 4 - 3 - . . . . . . . . | . . 3 . 3 . 2 . 1 - - . 7, . 1 . | 2 - - - 1 - - - . . . . . . . ."],
         "chorus_tune": ["1' - - . 7 . 5 . 7 - - . 1' . 2' . | 3' - - - 2' - 1' - . . . . . . . . | 1' - - . 7 . 5 . 4 - - . 5 . 7 . | 5 - - - - - - - . . . . . . . .",

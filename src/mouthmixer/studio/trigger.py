@@ -67,7 +67,7 @@ def build(r: dict, variant: str = "A", seed: int = 5):
 
     lead = K.humanise(K.flourish(K.lengthen(tune(r["verse_tune"], ("verse",), r["lead_base"], 96) +
                                             tune(r["chorus_tune"], ("chorus",), r["lead_base"], 102) +
-                                            tune(r["bridge_tune"], ("bridge",), r["lead_base"], 96), max_gap=0.35, overlap=0.0),
+                                            tune(r["bridge_tune"], ("bridge",), r["lead_base"], 96), max_gap=0.3, overlap=0.02),
                                  plan, rng), rng, 4)
     hook = K.humanise(tune([r["hook"]], ("intro", "outro"), r["hook_base"], 104), rng, 3)
     hook_sax = [(s, l, p - 12, v - 6) for s, l, p, v in hook]  # the sax section an octave under the trumpet
@@ -76,6 +76,15 @@ def build(r: dict, variant: str = "A", seed: int = 5):
     # horn stabs with the kick's accents (1, the "and" of 2, the "and" of 4) in the choruses and under the bridge melody
     stabs = K.comp(plan, {"chorus": ["s.....s.......s.", "s.....s...s...s."], "bridge": "s.......s......."},
                    lo=58, hi=72, size=3, vel=100, short=0.32, rng=rng)
+    top = [(s, l, p + 12, v) for s, l, p, v in stabs if p == max(q for t, _, q, _ in stabs if abs(t - s) < 0.05)]
+    # the second half does more (the user: from ~2:15 "the horns could be doing a bit more"): held horn chords that
+    # swell under the bridge melody, busier stabs in the last chorus, and a short horn fill closing each 4-bar phrase
+    late = [s_ for s_ in plan.secs if s_.name in ("Bridge", "Chorus 3")]
+    horn_pads = [(s, 3.5, p, 70) for s, l, p, v in K.pad(plan, (2,), lo=55, hi=70, size=3, vel=70) if _in(plan, (s,), ("bridge",))]
+    stabs3 = K.comp(plan, {"chorus": "s..s..s...s...s."}, lo=58, hi=72, size=3, vel=104, short=0.3, rng=rng)
+    stabs = [n for n in stabs if not plan.sec_at(int(n[0] // 4)).name == "Chorus 3"] +             [n for n in stabs3 if plan.sec_at(int(n[0] // 4)).name == "Chorus 3"]
+    fills = [n for s_ in late for bar in range(3, s_.bars, 4)
+             for n in K.melody(plan, s_.start + bar, ". . . . . . . . 5 6 7 1' 2' - 1' .", base=r["hook_base"], grid=0.25, vel=100)]
     top = [(s, l, p + 12, v) for s, l, p, v in stabs if p == max(q for t, _, q, _ in stabs if abs(t - s) < 0.05)]
     # the spiccato string riff all through (16ths before 2 and 4 accented), up ~7 dB in the choruses and the intro
     riff = K.comp(plan, {"intro": "x..x...x..xx.x..", "verse": "x..x...x..xx.x..", "chorus": "x..x..xx.x.x.x.x",
@@ -86,20 +95,25 @@ def build(r: dict, variant: str = "A", seed: int = 5):
                         "solo": "..x...x...x...x.", "outro": "..x...x...x...x."}, lo=57, hi=70, size=4, vel=84, short=0.14, rng=rng)
     gtr = [(s, l, p, v + 8) if _in(plan, (s,), ("chorus",)) else (s, l, p, v) for s, l, p, v in gtr]
     epiano_solo = [(s, l, p, v - 18) for s, l, p, v in solo]  # the digital piano doubles the solo, layered
-    lead_inst = r["leads"][take]
+    lead_inst = "legato:" + r["leads"][take]  # notes that touch slur (very close notes "clipped awkwardly")
     shift = r.get("lead_octave", {}).get(take, 0) * 12  # each lead in its own register (a tenor sax an octave down)
     lead_played = [(s, l, p + shift, v) for s, l, p, v in lead]
     # the accompaniment makes room for whatever carries the tune in this take (the lead as played, or the voice)
     tune_now = [(s, l, p - 12, v) for s, l, p, v in lead] if vocal else lead_played
     piano_quiet, riff, gtr = (K.make_room(x, tune_now) for x in (piano_quiet, riff, gtr))
-    tracks = [T("Drums", "drums", "kit:cyn", drums), T("Bass", "bass", "sfz:bass_finger@cyn_heavy", bass),
+    # kit:ptt: matched to Pull the Trigger's live kit (DrumSep shoot-out: Unruly kick, Unruly 14" rimshot, MuldjordKit hat)
+    tracks = [T("Drums", "drums", "kit:ptt", drums), T("Bass", "bass", "sfz:bass_finger@ptt", bass),
               T("Piano", "comp", "sfz:piano@cyn", piano_quiet, pan=-0.15),
               T("Keys solo: piano", "counter", "sfz:piano@cyn", solo, pan=-0.05),
               T("Keys solo: electric piano", "counter", "synth:epiano_cyn", epiano_solo, pan=0.1),
-              T("Hook: trumpet", "counter", "sfz:trumpet_ff", hook, pan=0.15),
-              T("Hook: sax section", "counter", "sfz:tenor_sax", hook_sax, pan=-0.2),
-              T("Horns: sax", "counter", "sfz:tenor_sax", stabs, pan=-0.3), T("Horns: trumpet", "counter", "sfz:trumpet_ff", top, pan=0.3),
-              T("Strings (spiccato riff)", "comp", "sfz:violins_spic", riff, pan=0.25),
+              T("Hook: trumpet", "counter", "sfz:trumpet_ff@ptt", hook, pan=0.15),
+              T("Hook: sax section", "counter", "sfz:tenor_sax@ptt", hook_sax, pan=-0.2),
+              T("Horns: sax", "counter", "sfz:tenor_sax@ptt", stabs, pan=-0.3), T("Horns: trumpet", "counter", "sfz:trumpet_ff@ptt", top, pan=0.3),
+              T("Horns: pads", "pad", "legato:sfz:tenor_sax", horn_pads, pan=-0.15),
+              T("Horns: fills", "counter", "legato:sfz:trumpet_ff", K.fit(fills, plan), pan=0.2),
+              T("Strings (spiccato riff)", "comp", "sfz:violins_spic@ptt", riff, pan=0.25),
+              # the riff's low strings (Pull the Trigger's strings reach down to B-flat 2: cellos, under the violins)
+              T("Strings: cellos", "comp", "sfz:cellos_spic@ptt", [(s, l, p - 12, v - 4) for s, l, p, v in riff if p - 12 >= 36], pan=-0.1),
               T("Guitar", "comp", "gtrm:sfz:hollow_dry", gtr, pan=0.4)]
     if vocal:
         guide = [(s, l, p - 12, v) for s, l, p, v in lead]
@@ -109,11 +123,15 @@ def build(r: dict, variant: str = "A", seed: int = 5):
                    T("Lead under the vocal", "counter", lead_inst, lead_played, pan=0.05)]
     else:
         tracks.append(T("Lead: " + r["lead_names"][take], "lead", lead_inst, lead_played))
+    # a proper intro: the horn hook and the string riff alone for two bars, then the band
+    for t in tracks:
+        if t.role in ("drums", "bass") or t.name in ("Piano", "Guitar"):
+            t.notes = [n for n in t.notes if n[0] >= 8]
     cats = {"Drums": "drums", "Bass": "bass", "Piano": "piano", "Keys solo: piano": "piano", "Guitar": "guitar",
             "Suggested vocal (guide)": "lead"}
     cats.update({t.name: "lead" for t in tracks if t.name.startswith("Lead: ")})
     gains = {"Keys solo: piano": 4, "Keys solo: electric piano": -6, "Hook: sax section": -3, "Horns: sax": -4,
-             "Horns: trumpet": -6, "Strings (spiccato riff)": -4, "Backing vocal (guide)": -8, "Lead under the vocal": -7}
+             "Horns: trumpet": -6, "Horns: pads": -9, "Horns: fills": -5, "Strings (spiccato riff)": -4, "Strings: cellos": -7, "Backing vocal (guide)": -8, "Lead under the vocal": -7}
     return plan, tracks, gains, cats
 
 
@@ -130,6 +148,6 @@ RECIPES = {
         "chorus_tune": ["5 - - - 4 - 5 - 7 - - - 5 - - - | 4 - 3 - 4 - 5 - 3 - - - . . . . | 5 - - - 4 - 5 - 1' - - - 7 - 5 - | 4 - - - 3 - - - #7, - - - . . . .",
                         "5 - - - 4 - 5 - 7 - - - 5 - - - | 4 - 3 - 4 - 5 - 3 - - - . . 5 . | 1' - - - 7 - 5 - 4 - 3 - 2 - 1 - | 1 - - - - - - - . . . . . . . ."],
         "bridge_tune": ["3 - - - b2 - - - 1 - - - 7, - - - | 1 - - - 2 - - - 3 - - - . . . . | 4 - - - 3 - - - 2 - - - 1 - - - | 2 - - - - - - - #7, - - - . . . ."],
-        "leads": {"A": "sfz:tenor_sax", "B": "sfz:trumpet_ff"}, "lead_names": {"A": "tenor sax", "B": "trumpet"},
+        "leads": {"A": "sfz:tenor_sax@ptt", "B": "sfz:trumpet_ff@ptt"}, "lead_names": {"A": "tenor sax", "B": "trumpet"},
         "lead_octave": {"A": -1, "B": 0}},
 }

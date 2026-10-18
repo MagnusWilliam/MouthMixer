@@ -181,3 +181,14 @@ def test_make_room_drops_only_the_clashing_chord_note():
     kept = K.make_room(chord, melody)
     assert sorted(p for _, _, p, _ in kept) == [55, 58, 62]
     assert K.make_room(chord, [(0.0, 0.25, 70, 96)]) == chord  # a passing note doesn't move the chord
+
+
+def test_songs_open_with_the_hook_before_the_band():
+    """Proper intros (the user): the hook alone for the first bars, drums and bass after."""
+    from mouthmixer.studio import refsongs as R
+
+    for key in ("paint_the_city", "neon_undertow", "afterglow_avenue", "velvet_static", "safety_off"):
+        plan, tracks, gains, cats = R.SONGS[key]["build"]("A")
+        early = lambda t: [n for n in t.notes if n[0] < 8]
+        assert not any(early(t) for t in tracks if t.role in ("drums", "bass")), key
+        assert any(early(t) for t in tracks if t.name.startswith("Hook")), key
