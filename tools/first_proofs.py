@@ -92,6 +92,8 @@ def active_rms(x):
 
 def env_match(y, x, win=0.15, lo_db=-15.0, hi_db=6.0):
     """Mine follows the original's loudness moment to moment (swells, accents), shape only."""
+    n = x.shape[1]  # a render can come out a sample longer or shorter than the stem
+    y = y[:, :n] if y.shape[1] >= n else np.pad(y, ((0, 0), (0, n - y.shape[1])))
     k = int(win * SR)
     ker = np.hanning(k) / np.hanning(k).sum()
     ex = np.sqrt(np.abs(fftconvolve(x.mean(axis=0) ** 2, ker, mode="same"))) + 1e-6

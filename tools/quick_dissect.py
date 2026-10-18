@@ -56,7 +56,7 @@ top = crash_t[crash_l >= np.percentile(crash_l, 97)] if len(crash_l) else crash_
 def beats_of(bpm):
     """Tracked beats near this tempo (a live or drifting tempo smears a fixed grid; 0.1 BPM off over a 4-minute song
     is 0.4 of a beat), rotated so beat 0 is a bar start: the snare's backbeat on 2 and 4, the loudest crashes on 1."""
-    _, bt = librosa.beat.beat_track(onset_envelope=oenv, sr=SR, hop_length=512, start_bpm=bpm, tightness=400, units="time")
+    _, bt = librosa.beat.beat_track(onset_envelope=oenv, sr=SR, hop_length=512, bpm=bpm, tightness=400, units="time")  # bpm, not start_bpm: a hint let the tracker wander to 2x (Mass Destruction 238)
     pos = lambda t: np.interp(t, bt, np.arange(len(bt)), left=np.nan, right=np.nan)
     sn = pos(loud)
     sn = sn[~np.isnan(sn)]
@@ -177,6 +177,8 @@ if every_beat:
         write_audio(y, OUT / name)
         checks.append(name)
 q["tempo_question"] = checks
+ks = sum(len(H.get(k, (np.array([]),))[0]) for k in ("kick", "snare"))
+q["drums_sparse"] = bool(ks < 1.5 * max(1.0, nbars))  # under ~1.5 kick/snare hits a bar: no drum pulse to trust
 q["beats_s"] = [round(float(b), 4) for b in BT]
 q["first_bar_beat"] = int(FIRST)
 (D / "quick.json").write_text(json.dumps(q, indent=1))
@@ -195,6 +197,7 @@ as with Color Your Night and Pull the Trigger.</p>
 at {BPM:.1f}: {lockv:.2f}; the tempo whose kick and snare fall most cleanly into a repeating bar wins:
 {', '.join(f'{b:.1f} → {c:.2f}' for c, _, b in sorted(scored, key=lambda x: x[2]))}; beats tracked, so a drifting tempo stays on the grid). Off-beat 8ths land at {swing8:.2f} of the beat ({'straight' if swing8 < 0.56 else 'swung'}). The bar line from the
 loud crash accents: first downbeat at {t1:.2f} s.</p>
+{"<p><b>Few drums here:</b> under ~1.5 kick or snare hits a bar, so this tempo comes from whatever pulse the mix has and may be wrong; the groove table means little.</p>" if q.get("drums_sparse") else ""}
 {"<p><b>Tempo question for the ear:</b> the snare is as loud on every beat as on 2 and 4, so this reads equally well at " + f"{BPM:.1f} (a busy breakbeat) or {2 * BPM:.1f} (a plain backbeat). Click checks, one click per beat and a high click on each bar's 1: " + ", ".join(f'<code>{c}</code>' for c in checks) + ". Which one feels like the song's pulse?</p>" if checks else ""}
 <h2>The groove (16 steps; x = most bars, g = some)</h2>
 <table><tr><th>Piece</th><th>Pattern</th><th>Push</th><th>Level by step (dB under its loud hits)</th></tr>{rows}</table>
