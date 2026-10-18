@@ -412,23 +412,42 @@ function snapPitch(m) {
   for (let p = Math.floor(m) - 2; p <= Math.ceil(m) + 2; p++) if (sc.includes(((p - P.tonic) % 12 + 12) % 12) && Math.abs(p - m) < bd) { bd = Math.abs(p - m); best = p; }
   return best;
 }
-async function syncTest() {
+async function syncTest(auto) {
+  // Your total delay: the click goes out (through Bluetooth too, which Windows browsers don't report), you hear it, say
+  // "ta", the mic brings it back. Clicks 0.75 s apart; the one delay (0-800 ms) that lines up most of your "ta"s with
+  // the clicks wins (the old test looked only 0.4 s after each click and grabbed the previous "ta" when the delay was
+  // big, which left recordings late).
   await Eng.init(); await Rec.arm();
-  if (!confirm("Mic timing: put your headphones on. You'll hear 8 clicks; say \"ta\" on each one, right on the click.\n\nReady?")) return;
+  if (!confirm((auto ? "Before your first recording: a 10-second mic timing test, so your takes land exactly on the beat.\n\n" : "") +
+    "Put your headphones on (the ones you record with). You'll hear 8 clicks: say \"ta\" on each one, right on the click.\n\nReady?")) return false;
   Rec.chunks = []; Rec.on = true;
-  const t0 = Eng.ctx.currentTime + 0.5, gap = 0.5, clicks = [];
+  const gap = 0.75, t0 = Eng.ctx.currentTime + 0.6, clicks = [];
   for (let k = 0; k < 8; k++) { Eng.click(t0 + k * gap, k === 0, 0.5); clicks.push(t0 + k * gap); }
-  await new Promise(r => setTimeout(r, (0.5 + 8 * gap + 0.6) * 1000));
+  await new Promise(r => setTimeout(r, (0.6 + 8 * gap + 1.0) * 1000));
   Rec.on = false;
-  const ch = Rec.chunks, sr = Eng.ctx.sampleRate; if (!ch.length) return toast("No sound from the mic.");
+  const ch = Rec.chunks, sr = Eng.ctx.sampleRate; if (!ch.length) { toast("No sound from the mic."); return false; }
   const s0 = ch[0].t, y = new Float32Array(Math.ceil((ch[ch.length - 1].t - s0) * sr) + 4096);
   for (const c of ch) y.set(c.d, Math.round((c.t - s0) * sr));
-  const notes = (await (await api(`/api/blocks/transcribe?mode=drum&sr=${sr}`, { method: "POST", body: y.buffer })).json()).notes;
-  const d = []; for (const c of clicks) { const n = notes.map(x => s0 + x[0]).filter(t => t > c - 0.15 && t < c + 0.4); if (n.length) d.push(n[0] - c); }
-  if (d.length < 5) return toast(`Heard only ${d.length} of the 8 "ta"s. Try again, a bit louder.`, 4000);
-  d.sort((a, b) => a - b); Rec.latencyMs = Math.round(d[Math.floor(d.length / 2)] * 1000);
+  const on = (await (await api(`/api/blocks/transcribe?mode=drum&sr=${sr}`, { method: "POST", body: y.buffer })).json()).notes.map(x => s0 + x[0]);
+  let best = null;
+  for (let d = 0; d <= 0.8; d += 0.005) {
+    const hit = clicks.map(c => on.find(t => Math.abs(t - (c + d)) < 0.045)).filter(Boolean);
+    if (!best || hit.length > best.n) best = { n: hit.length, d };
+  }
+  if (!best || best.n < 5) { toast(`Heard only ${best ? best.n : 0} of the 8 "ta"s clearly. Try again, a bit louder and right on the clicks.`, 5000); return false; }
+  const offs = clicks.map(c => on.find(t => Math.abs(t - (c + best.d)) < 0.045)).filter(Boolean).map((t, i, a) => t);
+  const diffs = clicks.map(c => { const t = on.find(x => Math.abs(x - (c + best.d)) < 0.045); return t == null ? null : t - c; }).filter(v => v != null).sort((p, q) => p - q);
+  Rec.latencyMs = Math.round(diffs[Math.floor(diffs.length / 2)] * 1000);
   localStorage.setItem("blocks-latency-ms", Rec.latencyMs);
-  toast(`Mic timing set: your recordings are moved ${Rec.latencyMs} ms earlier to line up.`, 4000);
+  try { await api("/api/settings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ vocal_latency_ms: Rec.latencyMs, latency_pipeline: "worklet" }) }); } catch (e) {}
+  showLatency();
+  toast(`Mic timing set: ${Rec.latencyMs} ms (heard ${best.n} of 8 "ta"s). Your recordings are moved that much earlier to land on the beat.`, 5000);
+  return true;
+}
+function showLatency() {
+  const b = $("#syncBtn"); if (!b) return;
+  b.textContent = Rec.latencyMs == null ? "Mic timing: not set" : `Mic timing: ${Rec.latencyMs} ms`;
+  b.style.color = Rec.latencyMs == null ? "var(--rec)" : "";
 }
 
 // ------------------------------------------------------------------ drawing: timeline
@@ -816,7 +835,8 @@ async function playToggle(force) {
   Eng.play(Eng.loop.on ? Eng.loop.a : Eng.cursor);
 }
 $("#playBtn").onclick = () => playToggle();
-$("#recBtn").onclick = async () => { if (Rec.on) return Rec.stop(); await Eng.init(); if (P.ref) await Promise.all(Object.entries(P.ref.stems).filter(([, o]) => o.on).map(([id]) => Eng.loadRefStem(id))); Eng.rebuild(); Rec.start().catch(e => toast("Couldn't use the microphone: " + e.message, 5000)); };
+$("#recBtn").onclick = async () => { if (Rec.on) return Rec.stop(); await Eng.init();
+  if (Rec.latencyMs == null && !(await syncTest(true))) return toast("Recording needs the mic timing first (top bar: Mic timing).", 4000); if (P.ref) await Promise.all(Object.entries(P.ref.stems).filter(([, o]) => o.on).map(([id]) => Eng.loadRefStem(id))); Eng.rebuild(); Rec.start().catch(e => toast("Couldn't use the microphone: " + e.message, 5000)); };
 $("#loopBtn").onclick = () => { Eng.loop.on = !Eng.loop.on; if (Eng.loop.on && Eng.loop.b <= Eng.loop.a) { Eng.loop.a = Math.floor(Eng.cursor / 16) * 16; Eng.loop.b = Eng.loop.a + 16; } $("#loopBtn").classList.toggle("on", Eng.loop.on); drawTimeline(); };
 $("#metBtn").onclick = () => { Eng.met = !Eng.met; $("#metBtn").classList.toggle("on", Eng.met); };
 $("#cntBtn").onclick = () => { Eng.countIn = !Eng.countIn; $("#cntBtn").classList.toggle("on", Eng.countIn); };
@@ -977,6 +997,7 @@ function help() {
   REFS = (await (await api("/api/blocks/refs")).json()).refs;
   const lat = localStorage.getItem("blocks-latency-ms"); if (lat != null) Rec.latencyMs = +lat;
   else try { const s = await (await fetch("/api/settings")).json(); if (s.latency_measured) Rec.latencyMs = s.vocal_latency_ms; } catch (e) {}
+  showLatency();
   const last = localStorage.getItem("blocks-last");
   if (last) { try { await openProject(last); return; } catch (e) {} }
   P = blank("Untitled", null); drawAll(); newDialog();
