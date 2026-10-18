@@ -53,7 +53,7 @@ _lock = threading.Lock()
 
 def root() -> Path:
     p = config.home() / "blocks"
-    for d in ("projects", "samples", "refs"):
+    for d in ("projects", "samples", "refs", "audio"):
         (p / d).mkdir(parents=True, exist_ok=True)
     return p
 
@@ -442,6 +442,25 @@ def add_routes(app: FastAPI) -> None:
         if len(y) < sr // 4:
             return {"notes": []}
         return {"notes": transcribe(y, sr, "drum" if mode == "drum" else "pitch")}
+
+    @app.post("/api/blocks/audio")
+    async def audio_up(request: Request, sr: int = 44100):
+        """A recorded vocal take (mono float32) -> a WAV kept with your songs; returns its id."""
+        y = np.frombuffer(await request.body(), dtype=np.float32)
+        if not len(y):
+            raise HTTPException(400, "empty recording")
+        import uuid
+
+        aid = uuid.uuid4().hex[:12]
+        (root() / "audio" / f"{aid}.wav").write_bytes(_wav(np.clip(y, -1, 1), int(sr)))
+        return {"id": aid}
+
+    @app.get("/api/blocks/audio/{aid}")
+    def audio_get(aid: str):
+        p = root() / "audio" / f"{re.sub(r'[^a-f0-9]', '', aid)}.wav"
+        if not p.exists():
+            raise HTTPException(404, "no such recording")
+        return FileResponse(p, media_type="audio/wav", headers={"Cache-Control": "max-age=31536000"})
 
     @app.post("/api/blocks/import-midi")
     async def import_midi(request: Request, bpm: float = 120.0):

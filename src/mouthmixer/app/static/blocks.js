@@ -37,7 +37,36 @@ const pat = id => P.patterns.find(p => p.id === id);
 const row = id => P.rows.find(r => r.id === id);
 const refOf = () => P.ref && REFS.find(r => r.slug === P.ref.slug);
 const instr = id => S.instruments.find(i => i.id === id);
-const family = r => r.kind === "drum" ? "drum" : (instr(r.sound) || {}).family || "keys";
+const family = r => r.kind === "drum" ? "drum" : r.kind === "audio" ? "voice" : (instr(r.sound) || {}).family || "keys";
+const FX0 = { lowcut: true, presence: 3, smooth: 0.5, reverb: 0.18, echo: 0.1 };  // a vocal's sound: simple and kind
+
+// A vocal's sound, live: low cut (rumble, mic thumps) -> presence (clearer, forward) -> smooth (compression: quiet and
+// loud words even) -> a little room (reverb) and a tempo echo. Works in the live context and in WAV export.
+const IRS = new WeakMap();
+function roomIR(ctx) {
+  if (IRS.has(ctx)) return IRS.get(ctx);
+  const n = Math.round(ctx.sampleRate * 1.8), b = ctx.createBuffer(2, n, ctx.sampleRate);
+  for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3.2) * (i < 600 ? i / 600 : 1); }
+  IRS.set(ctx, b); return b;
+}
+function vocalChain(ctx, out) {
+  const N = { input: ctx.createGain(), hp: ctx.createBiquadFilter(), pres: ctx.createBiquadFilter(), air: ctx.createBiquadFilter(),
+    comp: ctx.createDynamicsCompressor(), make: ctx.createGain(), rev: ctx.createConvolver(), revG: ctx.createGain(),
+    dl: ctx.createDelay(2), dlF: ctx.createBiquadFilter(), fb: ctx.createGain(), echoG: ctx.createGain() };
+  N.hp.type = "highpass"; N.hp.Q.value = 0.7; N.pres.type = "peaking"; N.pres.frequency.value = 3200; N.pres.Q.value = 0.9;
+  N.air.type = "highshelf"; N.air.frequency.value = 9000; N.comp.attack.value = 0.006; N.comp.release.value = 0.16; N.comp.knee.value = 8;
+  N.rev.buffer = roomIR(ctx); N.dlF.type = "lowpass"; N.dlF.frequency.value = 3500;
+  N.input.connect(N.hp); N.hp.connect(N.pres); N.pres.connect(N.air); N.air.connect(N.comp); N.comp.connect(N.make); N.make.connect(out);
+  N.make.connect(N.rev); N.rev.connect(N.revG); N.revG.connect(out);
+  N.make.connect(N.echoG); N.echoG.connect(N.dl); N.dl.connect(N.dlF); N.dlF.connect(N.fb); N.fb.connect(N.dl); N.dlF.connect(out);
+  N.set = fx => {
+    fx = Object.assign({}, FX0, fx || {});
+    N.hp.frequency.value = fx.lowcut ? 110 : 20; N.pres.gain.value = fx.presence; N.air.gain.value = fx.presence * 0.6;
+    const c = fx.smooth; N.comp.threshold.value = -14 - 20 * c; N.comp.ratio.value = 1.5 + 5 * c; N.make.gain.value = Math.pow(10, c * 8 / 20);
+    N.revG.gain.value = fx.reverb * 1.2; N.echoG.gain.value = fx.echo; N.fb.gain.value = 0.3; N.dl.delayTime.value = Math.min(1.9, 0.75 * spb());
+  };
+  return N;
+}
 const uses = pid => P.blocks.filter(b => b.pattern === pid).length;
 function tidyNotes(p) {  // the notes as played: raw timing pulled toward the grid by the tidy amount
   const t = p.tidy ?? 0.7, g = p.grid || 0.25;
@@ -75,7 +104,7 @@ function fixSel() { if (sel.block && !P.blocks.find(b => b.id === sel.block)) se
 
 // ------------------------------------------------------------------ audio engine
 const Eng = {
-  ctx: null, master: null, rowGain: {}, refGain: {}, buf: {}, refBuf: {}, events: [], live: new Set(), refLive: [],
+  ctx: null, master: null, rowGain: {}, refGain: {}, buf: {}, refBuf: {}, abuf: {}, fx: {}, events: [], live: new Set(), refLive: [],
   playing: false, nextBeat: 0, nextTime: 0, segs: [], timer: null, cursor: 0, loop: { on: false, a: 0, b: 16 },
   met: false, countIn: true, rec: null,
   async init() {
@@ -104,6 +133,12 @@ const Eng = {
     for (const r of P.rows) {
       const g = this.gainFor(r.id, this.rowGain);
       g.gain.value = (r.mute || (solo && !r.solo)) ? 0 : (r.vol ?? 0.8);
+      if (r.kind === "audio") {  // a vocal: each block plays its take's audio over the bars it's heard
+        if (!this.fx[r.id]) this.fx[r.id] = vocalChain(this.ctx, g);
+        this.fx[r.id].set(r.fx);
+        for (const e of audioRuns(r)) { ev.push(e); this.loadAudio(e.id); }
+        continue;
+      }
       for (const [bStart, from, to, p] of expanded(r)) for (const n of tidyNotes(p)) {
         const t = bStart * 4 + n[0], tq = Math.round(t * 4) / 4;  // a hit a hair early still belongs to its bar
         if (tq < from * 4 || tq >= to * 4) continue;
@@ -117,6 +152,26 @@ const Eng = {
     const end = Math.max(16, ...P.blocks.map(b => b.bar + (pat(b.pattern) || { bars: 0 }).bars),
       ref && ref.bars ? ref.bars + (P.ref.offsetBars || 0) - 8 : 0);  // never shorter than the original (it stopped mid-song)
     if (end + 8 > P.bars) P.bars = Math.ceil((end + 8) / 8) * 8;
+  },
+  loadAudio(id) {
+    if (!this.abuf[id]) this.abuf[id] = fetch(`/api/blocks/audio/${id}`).then(r => r.arrayBuffer()).then(a => this.ctx.decodeAudioData(a))
+      .then(b => { this.abuf[id] = b; drawTimeline(); return b; }).catch(() => (delete this.abuf[id], null));
+    return this.abuf[id];
+  },
+  playAudio(e, when, skip, ctx = this.ctx, dest = null) {  // a vocal run from `skip` seconds in; stops at the loop's end
+    const b = this.abuf[e.id]; if (!b || b.then) return;
+    let off = e.off + skip, dur = e.dur - skip;
+    if (ctx === this.ctx && this.loop.on) { const startBeat = e.beat + skip / spb(); if (startBeat < this.loop.b) dur = Math.min(dur, (this.loop.b - startBeat) * spb()); }
+    if (off < 0) { when -= off; dur += off; off = 0; }
+    if (dur <= 0.01 || off >= b.duration) return;
+    const src = ctx.createBufferSource(), g = ctx.createGain(); src.buffer = b;
+    g.gain.setValueAtTime(0, when); g.gain.linearRampToValueAtTime(1, when + 0.006);
+    g.gain.setValueAtTime(1, when + Math.max(0.006, dur - 0.012)); g.gain.linearRampToValueAtTime(0, when + dur);
+    src.connect(g); g.connect(dest || this.fx[e.r].input); src.start(when, off, dur + 0.01);
+    if (ctx === this.ctx) { this.live.add(src); src.onended = () => this.live.delete(src); }
+  },
+  audioFrom(beat, when) {  // vocals already under way at this beat (play from the middle of a block, or a loop restart)
+    for (const e of this.events) if (e.audio && e.beat < beat - 1e-6 && beat < e.beat + e.dur / spb()) this.playAudio(e, when, (beat - e.beat) * spb());
   },
   async loadRefStem(id) {
     const ref = refOf(); if (!ref || this.refBuf[id]) return this.refBuf[id];
@@ -144,6 +199,7 @@ const Eng = {
     if (opts.countIn) for (let k = 0; k < 4; k++) this.click(t0 - bar() + k * spb(), k === 0, 0.5);
     this.nextBeat = fromBeat; this.nextTime = t0; this.segs = [{ t: t0, beat: fromBeat, pass: 0 }];
     this.startRef(t0, fromBeat, this.loop.on && fromBeat < this.loop.b ? this.loop.b : null);
+    this.audioFrom(fromBeat, t0);
     this.timer = setInterval(() => this.tick(), 25); this.tick();
     $("#playBtn").textContent = "■ Stop"; $("#playBtn").classList.add("on");
   },
@@ -173,12 +229,14 @@ const Eng = {
         const pass = this.segs[this.segs.length - 1].pass + 1;
         this.segs.push({ t: this.nextTime, beat: this.loop.a, pass }); if (this.segs.length > 400) this.segs.splice(1, 1);
         this.startRef(this.nextTime, this.loop.a, this.loop.b);
+        this.audioFrom(this.loop.a, this.nextTime);
       }
       if (!this.loop.on && this.nextBeat > P.bars * 4) { setTimeout(() => this.stop(), 50); break; }
     }
   },
   note(e, when) {
     const r = row(e.r); if (!r) return;
+    if (e.audio) return this.playAudio(e, when, 0);
     const s = this.sampleFor(r, e.n), b = this.buf[this.sampleKey(s.sound, s.pitch, e.n[3])];
     if (!b || b.then) return;  // still loading (first play of a new sound)
     const src = this.ctx.createBufferSource(); src.buffer = b; src.playbackRate.value = s.rate;
@@ -198,6 +256,17 @@ const Eng = {
     Promise.resolve(this.load(s.sound, s.pitch, 100)).then(b => { if (!b) return; this.note({ r: r.id, n, len: 0.4 }, this.ctx.currentTime + 0.01); });
   },
 };
+function audioRuns(r) {  // a vocal row's heard stretches: one event per run of consecutive bars of one block
+  const out = []; let run = null;
+  const push = () => {
+    if (!run) return; const p = run.p, id = (p.takes || [])[p.take ?? 0]; if (!id) return;
+    out.push({ beat: run.from * 4, audio: true, r: r.id, id, off: (run.from - run.bs) * bar() + (p.nudgeMs || 0) / 1000, dur: (run.to - run.from) * bar(), len: 0 });
+  };
+  for (const [bs, from, to, p] of expanded(r)) {
+    if (run && run.bs === bs && run.p === p && run.to === from) run.to = to; else { push(); run = { bs, from, to, p }; }
+  }
+  push(); return out;
+}
 function expanded(r) {  // [block start bar, from bar, to bar, pattern] per bar actually heard (later block wins)
   const bl = P.blocks.filter(b => b.row === r.id && pat(b.pattern)).sort((a, b) => a.bar - b.bar), out = [];
   bl.forEach((b, i) => {
@@ -238,6 +307,34 @@ const Rec = {
     Eng.play(from, { countIn: Eng.countIn });
     $("#recBtn").classList.add("on");
   },
+  async keepAudio(r, y, sr, t0) {  // a vocal: the recording itself, cut into one take per time round
+    const lat = this.latency() / 1000, L = Eng.loop.on, spanB = L ? Eng.loop.b - Eng.loop.a : null;
+    const segs = Eng.segs.filter(s => !L || s.beat === Eng.loop.a), takes = [];
+    for (const sg of segs) {
+      const i0 = Math.round((sg.t + lat - t0) * sr); if (i0 >= y.length) break;
+      const n = L ? Math.round(spanB * spb() * sr) : y.length - Math.max(0, i0);
+      const a = Math.max(0, i0), cut = y.slice(a, Math.min(y.length, a + n));
+      if (cut.length < (L ? n * 0.6 : sr)) continue;  // a time round you stopped early in
+      let e = 0; for (let k = 0; k < cut.length; k += 64) e += cut[k] * cut[k]; if (Math.sqrt(e / (cut.length / 64)) < 0.002) continue;  // silent
+      const pad = new Float32Array(L ? n : cut.length); pad.set(cut, i0 < 0 ? -i0 : 0); takes.push(pad);
+    }
+    if (!takes.length) return toast("Nothing recorded. Is the mic on? (watch the green level bar)");
+    toast("Saving your vocal…", 6000);
+    const ids = [];
+    for (const t of takes) ids.push((await (await api(`/api/blocks/audio?sr=${sr}`, { method: "POST", body: t.buffer })).json()).id);
+    const bars = L ? Math.max(1, Math.round(spanB / 4)) : Math.max(1, Math.ceil(takes[0].length / sr / bar()));
+    const startBar = Math.floor((L ? Eng.loop.a : this.from) / 4);
+    change(() => {
+      let b = P.blocks.find(x => x.row === r.id && x.bar === startBar && pat(x.pattern).bars === bars), p;
+      if (b) { p = pat(b.pattern); p.takes = ids; p.take = ids.length - 1; }
+      else {
+        p = { id: uid(), kind: "audio", name: `${r.name} ${P.patterns.filter(x => x.row === r.id).length + 1}`, row: r.id, bars, notes: [], takes: ids, take: ids.length - 1, nudgeMs: 0 };
+        P.patterns.push(p); b = { id: uid(), row: r.id, pattern: p.id, bar: startBar }; P.blocks.push(b);
+      }
+      sel.block = b.id;
+    });
+    toast(`${ids.length} vocal take${ids.length > 1 ? "s" : ""} kept: playing the last one (pick another under Take, below).`, 4000);
+  },
   async stop() {
     this.on = false; Eng.stop(); $("#recBtn").classList.remove("on");
     const ch = this.chunks; if (!ch.length) return;
@@ -245,6 +342,7 @@ const Rec = {
     const y = new Float32Array(Math.ceil((tEnd - t0) * sr) + 1);
     for (const c of ch) y.set(c.d, Math.round((c.t - t0) * sr));
     const r = row(this.target), mode = r.kind === "drum" ? "drum" : "pitch";
+    if (r.kind === "audio") return this.keepAudio(r, y, sr, t0);
     toast("Turning your recording into notes…", 8000);
     let notes;
     try { notes = (await (await api(`/api/blocks/transcribe?mode=${mode}&sr=${sr}`, { method: "POST", body: y.buffer })).json()).notes; }
@@ -326,9 +424,9 @@ function drawTimeline() {
         <div class="lane" style="width:${W}px"><canvas class="refenv" data-env="${st.id}" data-on="${o.on ? 1 : 0}" width="${Math.min(W, 32000)}" height="${VIEW.rowh - 6}" style="position:absolute;left:0;top:3px;width:${W}px;height:${VIEW.rowh - 6}px"></canvas></div></div>`;
     }
   }
-  h += `<div class="row grp"><div class="hd"><b>Your parts</b><button data-act="myquick" title="Mute / unmute groups of your parts at once">Quick ▾</button><button data-act="adddrum">+ Drum</button><button data-act="addinst">+ Instrument</button></div><div class="lane" style="width:${W}px"></div></div>`;
+  h += `<div class="row grp"><div class="hd"><b>Your parts</b><button data-act="myquick" title="Mute / unmute groups of your parts at once">Quick ▾</button><button data-act="adddrum">+ Drum</button><button data-act="addinst">+ Instrument</button><button data-act="addvox" title="Record your voice (kept as audio, with a vocal sound)">+ Vocal</button></div><div class="lane" style="width:${W}px"></div></div>`;
   for (const r of P.rows) {
-    const opts = r.kind === "drum"
+    const opts = r.kind === "audio" ? `<span class="mut" style="font-size:.85em">your voice</span>` : r.kind === "drum"
       ? `<select data-act="drum" title="${esc((S.drums.find(d => d.note === r.drum) || {}).name || "")}">${S.drums.map(d => `<option value="${d.note}" ${d.note === r.drum ? "selected" : ""}>${esc(d.name)}</option>`).join("")}</select><select data-act="kit">${S.kits.map(k => `<option value="${k.id}" ${k.id === r.sound ? "selected" : ""}>${esc(k.name.split(" (")[0])}</option>`).join("")}</select>`
       : `<select data-act="inst" title="${esc((instr(r.sound) || {}).name || "")}">${S.instruments.map(i => `<option value="${i.id}" ${i.id === r.sound ? "selected" : ""}>${esc(i.name)}</option>`).join("")}</select>`;
     h += `<div class="row ${sel.row === r.id ? "selrow" : ""}" data-row="${r.id}"><div class="hd">
@@ -357,8 +455,14 @@ function drawTimeline() {
 function drawMini(el) {  // a block's notes, small
   const b = P.blocks.find(x => x.id === el.dataset.blk), p = pat(b.pattern), r = row(b.row), c = el.querySelector("canvas"), g = c.getContext("2d");
   g.fillStyle = "rgba(255,255,255,.85)";
-  const ns = tidyNotes(p), w = c.width / (p.bars * 4);
   const H = c.height;
+  if (p.kind === "audio") {
+    const id = (p.takes || [])[p.take ?? 0], ab = Eng.abuf[id]; if (!ab || ab.then) return;
+    const d = ab.getChannelData(0), per = Math.max(1, Math.floor(d.length / c.width));
+    for (let x = 0; x < c.width; x++) { let m = 0; for (let i = x * per; i < (x + 1) * per && i < d.length; i += 8) m = Math.max(m, Math.abs(d[i])); const h = Math.min(H, m * H * 1.6); g.fillRect(x, (H - h) / 2, 1, Math.max(1, h)); }
+    return;
+  }
+  const ns = tidyNotes(p), w = c.width / (p.bars * 4);
   if (r.kind === "drum") for (const n of ns) g.fillRect(n[0] * w, H * 0.58, 2, H * 0.33);
   else { const ps = ns.map(n => n[2]), lo = Math.min(...ps) - 1, hi = Math.max(...ps) + 1; for (const n of ns) g.fillRect(n[0] * w, H - 2 - (n[2] - lo) / (hi - lo || 1) * (H * 0.5), Math.max(2, n[1] * w), 2); }
 }
@@ -447,6 +551,7 @@ $("#scroll").addEventListener("click", e => {
   if (sec) { const s = P.sections[+sec.dataset.sec], n = prompt("Rename this section (empty = remove it):", s.name); if (n !== null) change(() => { if (n.trim()) s.name = n.trim(); else P.sections.splice(+sec.dataset.sec, 1); }); return; }
   if (act === "adddrum") return addRow("drum");
   if (act === "addinst") return addRow("pitch");
+  if (act === "addvox") return change(() => { const r = { id: uid(), kind: "audio", name: "Vocal", vol: 0.9, fx: Object.assign({}, FX0) }; P.rows.push(r); sel.row = r.id; sel.block = null; });
   if (act === "refset") return alignDialog();
   if (act === "refquick") return refQuick(e);
   if (act === "myquick") return myQuick(e);
@@ -492,7 +597,7 @@ function refKind(st) {  // drums / bass / vocals / melodic, from the part's name
   if (/bass/.test(n)) return "bass";
   return "melodic";
 }
-function myKind(r) { if (r.kind === "drum") return "drums"; const f = family(r); return f === "bass" ? "bass" : f === "voice" ? "vocals" : "melodic"; }
+function myKind(r) { if (r.kind === "drum") return "drums"; if (r.kind === "audio") return "vocals"; const f = family(r); return f === "bass" ? "bass" : f === "voice" ? "vocals" : "melodic"; }
 const GROUPS = [["All on", () => true], ["All off", () => false], ["Drums only", k => k === "drums"], ["No drums", k => k !== "drums"],
   ["Melodic only (no drums, no vocals)", k => k === "melodic"], ["Drums + bass", k => k === "drums" || k === "bass"], ["Vocals only", k => k === "vocals"]];
 function refQuick(e) {
@@ -533,6 +638,8 @@ function addRow(kind) {
 const Ed = { cellW: 22, rowH: 13, lo: 48, hi: 72, drag: null };
 function drawEditor() {
   const bar_ = $("#edbar"), c = $("#edc"), b = P.blocks.find(x => x.id === sel.block);
+  const vr = b ? row(b.row) : row(sel.row);
+  if (vr && vr.kind === "audio") return drawVocalEditor(b, vr);
   if (!b) { bar_.innerHTML = `<span class="mut">Click a block to edit it here. Double-click an empty spot in a row to make a new block. Right-click a block for more.</span>`; c.width = 10; c.height = 10; return; }
   const p = pat(b.pattern), r = row(b.row), n = uses(p.id);
   const takes = (p.takes || []).length > 1 ? `<label class="mut">Take <select id="takeSel">${p.takes.map((t, i) => `<option value="${i}" ${i === p.take ? "selected" : ""}>${i + 1}</option>`).join("")}</select></label>` : "";
@@ -548,6 +655,7 @@ function drawEditor() {
 }
 $("#edbar").addEventListener("click", e => {
   const b = P.blocks.find(x => x.id === sel.block); if (!b) return; const p = pat(b.pattern), id = e.target.id;
+  if (p.kind === "audio" && id !== "loopBlk") return;
   if (id === "uniqBtn") makeUnique(b);
   if (id === "barsUp") change(() => p.bars = Math.min(32, p.bars + 1));
   if (id === "barsDn") change(() => { p.bars = Math.max(1, p.bars - 1); p.notes = p.notes.filter(n => n[0] < p.bars * 4); });
@@ -563,6 +671,37 @@ $("#edbar").addEventListener("change", e => {
   if (id === "snapKey") change(() => P.snapKey = e.target.checked);
 });
 $("#edbar").addEventListener("input", e => { if (e.target.id === "tidy") { const p = pat(P.blocks.find(x => x.id === sel.block).pattern); p.tidy = +e.target.value; Eng.rebuild(); drawEditor(); } });
+function drawVocalEditor(b, r) {
+  const bar_ = $("#edbar"), c = $("#edc"), fx = Object.assign({}, FX0, r.fx || {}), p = b && pat(b.pattern), n = p ? uses(p.id) : 0;
+  const sl = (k, label, min, max, step, tip) => `<label class="mut" title="${tip}">${label} <input type="range" data-fx="${k}" min="${min}" max="${max}" step="${step}" value="${fx[k]}"></label>`;
+  bar_.innerHTML = `<b>${esc(r.name)}</b>${p ? `<span class="mut">bars ${b.bar + 1}-${b.bar + p.bars}${n > 1 ? ` · <b style="color:var(--sel)">shared by ${n} blocks</b>` : ""}</span>` : `<span class="mut">Mark some bars, press this row's ●, then Record and sing. Wear headphones.</span>`}
+    ${p && (p.takes || []).length > 1 ? `<label class="mut">Take <select id="vTake">${p.takes.map((t, i) => `<option value="${i}" ${i === p.take ? "selected" : ""}>${i + 1}</option>`).join("")}</select></label>` : ""}
+    ${p ? `<label class="mut" title="Slide your vocal earlier (-) or later (+) if it feels off the beat">Timing <input type="number" id="vNudge" step="10" value="${p.nudgeMs || 0}" style="width:64px"> ms</label>` : ""}
+    <span class="mut">Vocal sound:</span><label class="mut" title="Removes rumble and mic thumps"><input type="checkbox" data-fx="lowcut" ${fx.lowcut ? "checked" : ""}> Low cut</label>
+    ${sl("presence", "Presence", 0, 8, 0.5, "Clearer, more forward")}${sl("smooth", "Smooth", 0, 1, 0.05, "Evens out quiet and loud words (compression)")}
+    ${sl("reverb", "Room", 0, 0.6, 0.02, "A little space around your voice (reverb)")}${sl("echo", "Echo", 0, 0.5, 0.02, "An echo in time with the song")}
+    <button id="vReset" title="Back to the starting sound">Reset sound</button>${p ? `<button id="loopBlk">⟲ Loop it</button>` : ""}`;
+  const W = Math.max($("#edbody").clientWidth - 10, 300); c.width = W; c.height = 90;
+  const g = c.getContext("2d"); g.fillStyle = "#1d1f25"; g.fillRect(0, 0, W, 90);
+  if (!p) return;
+  for (let k = 0; k <= p.bars * 4; k++) { g.fillStyle = k % 4 === 0 ? "#4a4e5a" : "#2c2f37"; g.fillRect(k / (p.bars * 4) * W, 0, 1, 90); }
+  const ab = Eng.abuf[(p.takes || [])[p.take ?? 0]]; if (!ab || ab.then) return;
+  const d = ab.getChannelData(0), per = Math.max(1, Math.floor(d.length / W)); g.fillStyle = "hsl(300 45% 62%)";
+  for (let x = 0; x < W; x++) { let m = 0; for (let i = x * per; i < (x + 1) * per && i < d.length; i += 4) m = Math.max(m, Math.abs(d[i])); const h = Math.min(88, m * 150); g.fillRect(x, 45 - h / 2, 1, Math.max(1, h)); }
+}
+$("#edbar").addEventListener("input", e => {  // vocal sliders: heard while you drag
+  const k = e.target.dataset.fx; if (!k) return; const r = row((P.blocks.find(x => x.id === sel.block) || {}).row || sel.row); if (!r) return;
+  r.fx = Object.assign({}, FX0, r.fx || {}, { [k]: e.target.type === "checkbox" ? e.target.checked : +e.target.value });
+  if (Eng.fx[r.id]) Eng.fx[r.id].set(r.fx);
+});
+$("#edbar").addEventListener("change", e => {
+  const r = row((P.blocks.find(x => x.id === sel.block) || {}).row || sel.row); if (!r || r.kind !== "audio") return;
+  const b = P.blocks.find(x => x.id === sel.block), p = b && pat(b.pattern);
+  if (e.target.dataset.fx) change(() => { r.fx = Object.assign({}, FX0, r.fx || {}, { [e.target.dataset.fx]: e.target.type === "checkbox" ? e.target.checked : +e.target.value }); });
+  if (e.target.id === "vTake" && p) change(() => p.take = +e.target.value);
+  if (e.target.id === "vNudge" && p) change(() => p.nudgeMs = +e.target.value || 0);
+});
+$("#edbar").addEventListener("click", e => { if (e.target.id !== "vReset") return; const r = row((P.blocks.find(x => x.id === sel.block) || {}).row || sel.row); if (r) change(() => r.fx = Object.assign({}, FX0)); });
 function drawSteps(b, p, r) {  // one lane per drum row; this block's row editable, the others shown for context
   const c = $("#edc"), g = c.getContext("2d"), steps = p.bars * 16, drumRows = P.rows.filter(x => x.kind === "drum");
   const W = Math.max(($("#edbody").clientWidth - 110) / steps, 14); Ed.cellW = W;
@@ -750,10 +889,15 @@ async function exportMidi(rowId) {
 }
 async function exportWav() {
   await Eng.init(); toast("Mixing…", 20000);
-  const sr = 44100, end = Math.max(...Eng.events.map(e => e.beat + Math.max(e.len, 1)), 4) * spb() + 2, oc = new OfflineAudioContext(2, Math.ceil(end * sr), sr);
+  const sr = 44100, end = Math.max(...Eng.events.map(e => e.beat + Math.max(e.len, e.audio ? e.dur / spb() : 1)), 4) * spb() + 3, oc = new OfflineAudioContext(2, Math.ceil(end * sr), sr);
   const solo = P.rows.some(r => r.solo), gains = {};
-  for (const r of P.rows) { const g = oc.createGain(); g.gain.value = (r.mute || (solo && !r.solo)) ? 0 : (r.vol ?? 0.8); g.connect(oc.destination); gains[r.id] = g; }
+  const chains = {};
+  for (const r of P.rows) {
+    const g = oc.createGain(); g.gain.value = (r.mute || (solo && !r.solo)) ? 0 : (r.vol ?? 0.8); g.connect(oc.destination); gains[r.id] = g;
+    if (r.kind === "audio") { chains[r.id] = vocalChain(oc, g); chains[r.id].set(r.fx); }
+  }
   for (const e of Eng.events) {
+    if (e.audio) { await Eng.loadAudio(e.id); Eng.playAudio(e, e.beat * spb(), 0, oc, chains[e.r].input); continue; }
     const r = row(e.r), s = Eng.sampleFor(r, e.n), b = await Eng.load(s.sound, s.pitch, e.n[3]); if (!b) continue;
     const src = oc.createBufferSource(); src.buffer = b; src.playbackRate.value = s.rate; const g = oc.createGain(); g.gain.value = Math.min(1.4, e.n[3] / (e.n[3] >= 88 ? 110 : 64));
     src.connect(g); g.connect(gains[r.id]); const when = e.beat * spb(); src.start(when);
