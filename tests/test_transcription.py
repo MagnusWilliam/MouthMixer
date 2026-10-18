@@ -116,3 +116,25 @@ def test_bar_one_lands_on_the_first_kick_and_first_note():
         assert drums[0]["name"] == "kick" and abs(drums[0]["start"]) < 0.05
     y, _ = S.hum(S.melody("ode"), bpm=92, drift=0.05, global_offset_cents=-30, seed=4)
     assert abs(pipeline.analyse(y, S.SR)["notes"][0]["start"]) < 0.05
+
+
+def test_a_snare_straight_after_an_open_hat_is_heard():
+    """A mouth makes one sound at a time: "tsss" stops where the snare starts, so the snare is about as loud as the
+    hat. Measured against the hat's peak, 8 of 16 such snares were lost (Safety Off drum kit test, 2026-10-18)."""
+    sr = 44100
+    rng = np.random.default_rng(3)
+    beat = 60 / 146
+    y = np.zeros(int(8 * beat * sr) + sr, np.float32)
+    starts = []
+    for k in range(8):
+        t0 = k * beat
+        hat = S._hat(sr, rng, open_=True)[: int(beat / 4 * sr)]  # the open hat, cut off by the snare a 16th later
+        i = int(t0 * sr)
+        y[i:i + len(hat)] += hat
+        sn = S._snare(sr, rng)[: int(beat * 3 / 4 * sr)]  # and the snare stops where the next hat starts
+        j = int((t0 + beat / 4) * sr)
+        y[j:j + len(sn)] += sn[: len(y) - j]
+        starts += [t0, t0 + beat / 4]
+    found = beatbox.onsets(y, sr)
+    hit = sum(any(abs(f - s) < 0.03 for f in found) for s in starts)
+    assert hit >= 15, (hit, len(starts))

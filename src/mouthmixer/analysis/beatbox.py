@@ -53,13 +53,23 @@ def onsets(y: np.ndarray, sr: int, mask_voiced: np.ndarray | None = None) -> np.
         # The onset-strength peak lands just after the attack: step back to where the hit starts.
         i0 = max(0, int((t - 0.04) * sr))
         w = a[i0 : int((t + 0.03) * sr)]
-        i = i0 + int(np.argmax(w >= 0.3 * w.max())) if len(w) else int(t * sr)
+        if len(w):
+            # Only back as far as the dip before this hit: with the last sound still going (an open hat cut off by
+            # a snare), the first loud sample was inside the hat, 40 ms early, and the hit compared against itself.
+            fr = max(1, int(0.002 * sr))
+            env = w[: len(w) // fr * fr].reshape(-1, fr).max(axis=1) if len(w) >= fr else w
+            pk = int(np.argmax(env))
+            dip = int(np.argmin(env[: pk + 1])) if pk else 0
+            j0 = dip * fr
+            i = i0 + j0 + int(np.argmax(w[j0:] >= 0.3 * w[j0:].max()))
+        else:
+            i = int(t * sr)
         t = i / sr
         if keep and t - keep[-1] < 0.05:
             continue
         after = float(np.max(a[i : i + int(0.05 * sr)], initial=0.0))
         before = float(np.max(a[max(0, i - int(0.03 * sr)) : i], initial=0.0))
-        if after >= 0.06 * top and after >= 1.8 * before:
+        if after >= 0.06 * top and (after >= 1.8 * before or _new_sound(y, sr, i)):
             keep.append(t)
     return np.array(keep)
 
@@ -86,6 +96,24 @@ def features(y: np.ndarray, sr: int, t: float) -> np.ndarray:
     decay = (below[0] if len(below) else len(env) - peak_i) * fr / sr
     mfcc = librosa.feature.mfcc(y=w.astype(np.float32), sr=sr, n_mfcc=13, n_fft=512, hop_length=128).mean(axis=1)
     return np.concatenate([[np.log(centroid + 1), low, high, flat, decay * 10], mfcc / 50.0])
+
+
+def _new_sound(y: np.ndarray, sr: int, i: int) -> bool:
+    """A different sound starts here, not the last one carrying on: the brightness jumps (one way or the other) and it
+    isn't fading. A mouth makes one sound at a time, so a snare straight after an open hat is no louder than the hat
+    was (the loudness test alone lost every such snare when the hat was the louder sound)."""
+    n = int(0.03 * sr)
+    pre, post = y[max(0, i - n):i], y[i:i + n]
+    if len(pre) < n // 2 or len(post) < n // 2:
+        return False
+
+    def bright(w):
+        sp = np.abs(np.fft.rfft(w * np.hanning(len(w)))) + 1e-9
+        return float((sp * np.fft.rfftfreq(len(w), 1 / sr)).sum() / sp.sum())
+
+    rms = lambda w: float(np.sqrt(np.mean(w ** 2)))
+    ratio = bright(post) / bright(pre)
+    return (ratio >= 1.5 or ratio <= 1 / 1.5) and rms(post) >= 0.6 * rms(pre)
 
 
 def rule_classify(f: np.ndarray) -> tuple[str, float]:
