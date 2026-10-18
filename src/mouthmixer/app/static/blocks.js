@@ -317,7 +317,7 @@ function drawTimeline() {
     h += `<div class="row grp"><div class="hd"><b style="color:var(--ref)">Original: ${esc(ref ? ref.title : P.ref.slug)}</b><span style="flex:1"></span><button data-act="refquick" title="Switch groups of the original's parts at once">Quick ▾</button><button data-act="refmore" title="Separate drums, horns, strings…">${P.ref.showAll ? "Fewer parts" : "More parts"}</button><button data-act="refset" title="Line it up">Align</button></div><div class="lane" style="width:${W}px"></div></div>`;
     if (ref) for (const st of ref.stems) {
       const o = P.ref.stems[st.id] || {};
-      if (!P.ref.showAll && !st.id.startsWith("sw/") && !o.on) continue;
+      if (!P.ref.showAll && !st.id.startsWith("sw/") && !st.id.startsWith("vox/") && !o.on) continue;
       const holds = CONTENTS[st.id] && CONTENTS[st.id].length ? "probably: " + CONTENTS[st.id].join(", ") : "";
       h += `<div class="row" data-ref="${st.id}"><div class="hd"><span class="nm" title="${esc(st.name + (holds ? " (" + holds + ")" : ""))}" style="color:${o.on ? "var(--fg)" : "var(--mut)"}">${esc(st.name)}${holds ? `<small>${esc(holds)}</small>` : ""}</span>
         <button data-act="refon" class="${o.on ? "on" : ""}" title="Hear this part (also while recording)">${o.on ? "On" : "Off"}</button>
@@ -502,7 +502,7 @@ function refQuick(e) {
         const o = P.ref.stems[st.id] = P.ref.stems[st.id] || { vol: 0.8 }, k = refKind(st);
         // the full drum part and its separate pieces would double up: "drums" uses the full part unless pieces are shown
         o.on = !!on(k) && !(k === "drums" && (P.ref.showAll ? st.id === "sw/drums" : st.id.startsWith("drums/")));
-        if (st.id.startsWith("mega/")) o.on = false;  // the main parts already contain these (switch them on by hand)
+        if (st.id.startsWith("mega/") || st.id.startsWith("vox/")) o.on = false;  // the main parts already contain these (switch them on by hand)
       }
     });
     Eng.init().then(() => Promise.all(Object.entries(P.ref.stems).filter(([, o]) => o.on).map(([id]) => Eng.loadRefStem(id))))

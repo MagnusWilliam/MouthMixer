@@ -126,6 +126,10 @@ def references() -> list[dict]:
         for n, lvl in j.get("inventory", [])[:24]:
             if mega and lvl > -26 and not any(k in n for k in skip) and (mega / f"{n}.wav").exists():
                 stems.append({"id": f"mega/{n}", "name": n.replace("-", " ").capitalize()})
+        if mega and (mega / "lead-vocal.wav").exists() and (mega / "back-vocal.wav").exists():
+            stems += [{"id": "vox/lead", "name": "Lead vocal"}, {"id": "vox/backing", "name": "Backing vocals (all)"},
+                      {"id": "vox/harmonies", "name": "Backing: harmonies (with the lead)"},
+                      {"id": "vox/adlibs", "name": "Backing: ad-libs / calls (between lines)"}]
         bt = j["beats_s"]
         first = int(j.get("first_bar_beat", 0))
         title = re.sub(r"\s+", " ", d.name.replace("-", " ")).title()
@@ -147,6 +151,8 @@ def ref_audio(slug: str, stem: str) -> Path:
         src = mega / f"{name}.wav" if mega else None
     elif kind == "mix":
         src = d / "in" / "mix.wav"
+    elif kind == "vox":
+        return vocal_part(slug, name)
     else:
         src = None
     if not src or not Path(src).exists():
@@ -204,6 +210,47 @@ def contents(slug: str) -> dict:
     out_p.parent.mkdir(parents=True, exist_ok=True)
     out_p.write_text(json.dumps(res))
     return res
+
+
+def vocal_part(slug: str, name: str) -> Path:
+    """The vocals, one step finer than the separator: the lead; all backing vocals; and the backing split by when it
+    happens: 'harmonies' while the lead sings, 'ad-libs / calls' in the gaps between the lead's lines (50 ms frames,
+    the lead counted as singing a little before and after each phrase, 30 ms fades at the cuts)."""
+    out = root() / "refs" / slug / f"vox_{name}.ogg"
+    if out.exists():
+        return out
+    import librosa
+    import soundfile as sf
+    from scipy.ndimage import binary_dilation, uniform_filter1d
+
+    d = config.home() / "analysis" / slug
+    mega = next((p for p in (d / "mega_full").glob("*") if p.is_dir()), None)
+    if not mega:
+        raise HTTPException(404, "no separated vocals for this song")
+    sr = 22050
+    lead = librosa.load(str(mega / "lead-vocal.wav"), sr=sr, mono=True)[0]
+    back = librosa.load(str(mega / "back-vocal.wav"), sr=sr, mono=True)[0]
+    n = min(len(lead), len(back))
+    lead, back = lead[:n], back[:n]
+    if name == "lead":
+        y = lead
+    elif name == "backing":
+        y = back
+    else:
+        hop = int(0.05 * sr)
+        f = n // hop
+        rms = np.sqrt(np.mean(lead[: f * hop].reshape(f, hop) ** 2, axis=1)) + 1e-9
+        singing = 20 * np.log10(rms / rms.max()) > -32
+        singing = binary_dilation(singing, iterations=3)  # 150 ms either side: breaths inside a phrase still count
+        m = np.repeat(singing.astype(float), hop)
+        m = np.pad(m, (0, n - len(m)), mode="edge")
+        m = uniform_filter1d(m, int(0.03 * sr))  # 30 ms fades at the cuts
+        y = back * (m if name == "harmonies" else 1 - m)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with sf.SoundFile(str(out), "w", sr, 1, format="OGG", subtype="VORBIS") as fh:
+        for i in range(0, len(y), 32768):
+            fh.write(y[i:i + 32768].astype(np.float32))
+    return out
 
 
 def envelope(slug: str, stem: str) -> dict:
