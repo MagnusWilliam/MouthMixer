@@ -131,3 +131,30 @@ def test_every_installed_sampled_instrument_plays_the_note_asked_for():
         assert abs(got - p) < 0.6, (key, p, got)
         checked += 1
     assert checked >= 0
+
+
+def test_basses_sound_every_note_of_their_range_at_the_same_pitch():
+    """The staccato bass was mapped without the octave shift the other two maps need: every note sounded an octave
+    low and B0-A#1 were silent (Burn My Dread's bass proof dropped whole bars; 2026-10-18). Its range must sound end to
+    end, and it must agree with the finger bass on pitch (the lowest strong partial, so a short note can't fool pYIN)."""
+    from mouthmixer.arrange import instruments as I
+    from mouthmixer.arrange import styles  # noqa: F401
+
+    rng = np.random.default_rng(0)
+    if I.instrument("sfz:bass_stac") is None or I.instrument("sfz:bass_finger") is None:
+        return  # not installed here
+    for key in ("sfz:bass_stac", "sfz:bass_finger"):
+        lo, hi = I.SAMPLED[key]["range"]
+        for p in (lo, (lo + hi) // 2, hi):
+            assert np.abs(I.render(key, [(0.02, 0.4, p, 100)], 0.6, rng)).max() > 1e-3, (key, p)
+    N = 32768
+
+    def lowest(key, p):
+        y = I.render(key, [(0.02, 1.0, p, 100)], 1.2, rng).mean(axis=0)[500:500 + N]
+        S = np.abs(np.fft.rfft(np.pad(y, (0, N - len(y))) * np.hanning(N)))
+        fr = np.fft.rfftfreq(N, 1 / SR)
+        S[fr < 25] = 0
+        return 12 * np.log2(fr[np.where(S > 0.25 * S.max())[0][0]] / 440) + 69
+
+    for p in (28, 40, 52):
+        assert abs(lowest("sfz:bass_stac", p) - lowest("sfz:bass_finger", p)) < 2.5, p

@@ -40,13 +40,14 @@ SAMPLED: dict[str, dict] = {
                   "gm": "piano", "family": "keys", "range": (21, 108)},
     "sfz:bass_finger": {"src": ("bbb", [("darkblack_reg_p_map", 1, 40), ("darkblack_reg_mp_map", 41, 72),
                                         ("darkblack_reg_mf_map", 73, 104), ("darkblack_reg_f_map", 105, 127)]),
-                        "gm": "finger_bass", "family": "bass", "range": (23, 67), "key_shift": 12},
+                        "gm": "finger_bass", "family": "bass", "range": (23, 64), "key_shift": 12},
     "sfz:bass_ghost": {"src": ("bbb", [("darkblack_ghost_p_map", 1, 70), ("darkblack_ghost_f_map", 71, 127)]),
-                       "gm": "finger_bass", "family": "bass", "range": (23, 67), "key_shift": 12},
+                       "gm": "finger_bass", "family": "bass", "range": (23, 64), "key_shift": 12},
     "sfz:bass_stac": {"src": ("bbb", [("darkblack_stac_map", 1, 127)]), "gm": "finger_bass", "family": "bass",
-                      "range": (23, 67)},  # mapped at sounding pitch, unlike the other two maps
+                      "range": (23, 64), "key_shift": 12},  # mapped an octave up like the others (measured 2026-10-18:
+    # without the shift every note sounded an octave low and B0-A#1 were silent)
     "sfz:guitar_clean": {"src": "FSBS-clean/EGuitarFSBS-clean SFZ+FLAC-20260807/EGuitarFSBS-clean bridge 20260807.sfz",
-                         "gm": "clean_guitar", "family": "guitar", "range": (40, 88)},
+                         "gm": "clean_guitar", "family": "guitar", "range": (40, 86)},
     "sfz:tenor_sax": {"src": "TenorSax/TenorSaxophone-SFZ+FLAC-20200717/TenorSaxophone-20200717.sfz",
                       "gm": "tenor_sax", "family": "reed", "range": (44, 75)},
     "sfz:violins": {"src": ("folder", f"{VSCO}/Strings/Violin Section/susVib", ""), "gm": "strings",

@@ -99,7 +99,12 @@ for c in sorted({round(x, 1) for c in cands for x in (c, c / 2, c * 2) if 72 <= 
     bpm = float(max(grid, key=lambda b: lock(loud, 2 * 60 / b)))
     bt, first = beats_of(bpm)
     scored.append((crisp(bt, first), lock(loud, 2 * 60 / bpm), bpm, bt, first))
+if not scored:  # no usable drum tempo (a quiet or drumless track): the beat tracker on the whole mix
+    oenv = librosa.onset.onset_strength(y=mix.mean(axis=0), sr=SR, hop_length=512)
+    _, bt = librosa.beat.beat_track(onset_envelope=oenv, sr=SR, hop_length=512, units="time")
+    scored = [(0.0, 0.0, 120.0, bt if len(bt) > 8 else np.arange(0, dur, 0.5), 0)]
 crispv, lockv, BPM, BT, FIRST = max(scored, key=lambda x: x[0])
+BPM = 60 / float(np.polyfit(np.arange(len(BT)), BT, 1)[0])  # the average tempo over the tracked beats
 BEAT = 60 / BPM
 t1 = float(BT[FIRST])
 scored = [(c, l, b) for c, l, b, _, _ in scored]
@@ -116,6 +121,8 @@ for k, (t, l) in H.items():
         continue
     st, dev, ok = steps_of(t, BT, FIRST)
     l = l[ok]
+    if len(l) < 8:  # a piece that barely plays (or bleed): no pattern to read
+        continue
     ref = np.percentile(l, 90)
     cnt = np.bincount(st, minlength=16) / max(1, nbars)
     pat = "".join("x" if c > 0.5 else ("g" if c > 0.15 else ".") for c in cnt)
@@ -155,18 +162,23 @@ if every_beat:
     seg = seg / (np.abs(seg).max() + 1e-9) * 0.6
     n = int(0.03 * SR)
     tt = np.arange(n) / SR
-    for f in (1, 2):
-        y, k, t = seg.copy(), 0, 0.0
-        while t < seg.shape[1] / SR:
-            hi = k % 4 == 0  # the high click on each bar's 1
-            c = np.sin(2 * np.pi * (1600 if hi else 1000) * tt) * np.exp(-tt * 120) * (0.5 if hi else 0.3)
-            i = int(t * SR)
-            y[:, i:i + n] += c[: y.shape[1] - i]
-            k, t = k + 1, t + BEAT / f
+    for f in (1, 2):  # clicks on the tracked beats (a fixed tempo drifted ~100 ms in 20 s), and halfway between at 2x
+        y = seg.copy()
+        js = np.arange(FIRST, len(BT) - 1)
+        clicks = [(BT[j], (j - FIRST) % 4 == 0) for j in js]
+        if f == 2:
+            clicks += [((BT[j] + BT[j + 1]) / 2, False) for j in js]
+        for t, hi in clicks:
+            if a0 <= t < a0 + seg.shape[1] / SR:
+                c = np.sin(2 * np.pi * (1600 if hi else 1000) * tt) * np.exp(-tt * 120) * (0.5 if hi else 0.3)
+                i = int((t - a0) * SR)
+                y[:, i:i + n] += c[: y.shape[1] - i]
         name = f"tempo_check_{BPM * f:.0f}.ogg"
         write_audio(y, OUT / name)
         checks.append(name)
 q["tempo_question"] = checks
+q["beats_s"] = [round(float(b), 4) for b in BT]
+q["first_bar_beat"] = int(FIRST)
 (D / "quick.json").write_text(json.dumps(q, indent=1))
 # ---- the page
 css = (Path(__file__).resolve().parents[1] / "listening" / "color-your-night" / "report.html").read_text(encoding="utf-8")

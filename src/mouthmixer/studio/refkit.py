@@ -566,8 +566,12 @@ def flourish(notes: list, plan: Plan, rng, phrase_bars: int = 4) -> list:
     the end"): into the long note that closes each phrase, a quick run of scale steps from below (three 16ths, or
     three 32nds when there's less room); on some other long notes a grace note from the step above; and the last long
     note of each section gets a turn (upper neighbour, the note, lower neighbour, the note) in its final half beat.
+    Run and turn notes never go under ~75 ms (at 146 BPM a 32nd is 51 ms: Safety Off's trumpet smeared them), and a
+    run never lands on the note before it: it gets shorter instead (a run starting with that note blipped).
     Notes are (start beats, length, pitch, velocity), sorted."""
     pcs = set(plan.scale_pc())
+    fast = 0.075 * plan.bpm / 60  # the shortest playable run note, in beats
+    grace = max(0.06, 0.035 * plan.bpm / 60)
 
     def step(p: int, d: int) -> int:  # the next scale tone above (d=1) / below (d=-1)
         q = p + d
@@ -590,21 +594,31 @@ def flourish(notes: list, plan: Plan, rng, phrase_bars: int = 4) -> list:
         room = s - prev_end
         if i in ends.values():
             g = 0.25 if room >= 0.75 or rng.random() < 0.5 else 0.125  # 16ths, or 32nds into a tighter spot
+            if g < fast:
+                g = 0.25
             run = [step(step(step(p, -1), -1), -1), step(step(p, -1), -1), step(p, -1)]
-            if room < 3 * g:  # make room: the note before gives up its tail
-                if i:
-                    ps, pl, pp, pv = out[i - 1]
-                    out[i - 1] = (ps, max(0.1, s - 3 * g - ps), pp, pv)
-            added += [(s - (3 - k) * g, g * 0.95, q, v - 12 + 3 * k) for k, q in enumerate(run)]
+            k0 = 0
+            if room < 3 * g and i:  # make room: the note before gives up its tail, but keeps at least 0.25 beat
+                ps, pl, pp, pv = out[i - 1]
+                while k0 < 3 and s - (3 - k0) * g < ps + 0.25:
+                    k0 += 1  # too tight for the whole run: drop its first notes
+                if k0 < 3:
+                    out[i - 1] = (ps, min(pl, s - (3 - k0) * g - ps), pp, pv)
+            added += [(s - (3 - k) * g, g * 0.95, q, v - 12 + 3 * k) for k, q in enumerate(run) if k >= k0]
         elif l >= 1.5 and rng.random() < 0.35:
-            added.append((s - 0.0625, 0.06, step(p, 1), v - 14))  # a grace note from above, a 32nd before
+            ps, pl, pp, pv = out[i - 1] if i else (-9.0, 0.0, 0, 0)
+            if ps + pl <= s - grace or s - grace - ps >= max(fast, 0.25):  # room, or the note before can give it
+                if i and ps + pl > s - grace:  # the note before stops where the grace note starts
+                    out[i - 1] = (ps, s - grace - ps, pp, pv)
+                added.append((s - grace, grace * 0.95, step(p, 1), v - 14))  # a grace note from above
     for i in sec_last.values():
         s, l, p, v = out[i]
-        if l >= 1.0:
-            t = s + l - 0.5
-            out[i] = (s, l - 0.5, p, v)
-            added += [(t, 0.125, step(p, 1), v - 8), (t + 0.125, 0.125, p, v - 10), (t + 0.25, 0.125, step(p, -1), v - 10),
-                      (t + 0.375, 0.125, p, v - 8)]
+        g = 0.125 if 0.125 >= fast else 0.25  # the turn's notes: 32nds, or 16ths at a fast tempo
+        if l >= 0.5 + 4 * g:  # (the note keeps at least half a beat)
+            t = s + l - 4 * g
+            out[i] = (s, l - 4 * g, p, v)
+            added += [(t, g, step(p, 1), v - 8), (t + g, g, p, v - 10), (t + 2 * g, g, step(p, -1), v - 10),
+                      (t + 3 * g, g, p, v - 8)]
     return sorted(out + added)
 
 

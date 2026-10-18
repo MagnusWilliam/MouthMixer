@@ -173,6 +173,28 @@ def test_flourish_and_rap_flow():
     assert max(p for _, _, p, _ in rap) <= 46 + 5
 
 
+def test_flourish_stays_playable_at_a_fast_tempo():
+    """Safety Off (146 BPM): 32nd runs were 51 ms smears on the trumpet, and a run squeezed against the note before
+    started on top of it (two pitches at once on a one-voice horn). Runs, turns and grace notes stay >= ~35-75 ms and
+    a decorated line stays one voice."""
+    import numpy as np
+
+    from mouthmixer.studio import refkit as K
+
+    plan = K.Plan(146, 7, "minor", [("Verse", "verse", 8, 2)], {"verse": ["Gm7"] * 4})
+    line = [(0.0, 0.5, 67, 90), (0.5, 0.5, 69, 90), (1.0, 1.0, 70, 90), (2.0, 0.25, 69, 90), (2.25, 1.75, 67, 90),
+            (4.0, 3.0, 70, 90), (8.0, 0.5, 67, 90), (8.5, 2.0, 69, 90), (14.0, 0.5, 70, 90), (14.5, 4.0, 67, 90)]
+    beat = 60 / 146
+    for seed in range(20):
+        out = K.flourish(line, plan, np.random.default_rng(seed))
+        assert min(l for _, l, _, _ in out) * beat >= 0.033, seed
+        starts = [s for s, _, _, _ in out]
+        assert len(starts) == len(set(starts)), seed  # never two notes starting together
+        assert all(l * beat >= 0.07 or l <= 0.13 for _, l, _, _ in out)  # runs at 16ths; only grace notes shorter
+        for a, b in zip(out, out[1:]):
+            assert a[0] + a[1] <= b[0] + 1e-6, (seed, a, b)  # one voice: nothing still sounding when the next starts
+
+
 def test_make_room_drops_only_the_clashing_chord_note():
     from mouthmixer.studio import refkit as K
 
