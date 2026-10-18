@@ -2,8 +2,8 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>MouthMixer Blocks</title>
 <style>
-:root{--bg:#15161a;--panel:#1d1f25;--panel2:#252830;--line:#33363f;--fg:#e9e7e2;--mut:#9a978f;--acc:#e0846f;--sel:#f2c14e;--ref:#5f87c9;--rec:#e24b4a;--ok:#5dca8a}
-*{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font:13px/1.4 system-ui,Segoe UI,sans-serif;overflow:hidden}
+:root{--bg:#15161a;--panel:#1d1f25;--panel2:#252830;--line:#33363f;--fg:#e9e7e2;--mut:#9a978f;--acc:#e0846f;--sel:#f2c14e;--ref:#5f87c9;--rec:#e24b4a;--ok:#5dca8a;--hdw:290px;--rowh:34px;--fs:13px}
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font:var(--fs)/1.4 system-ui,Segoe UI,sans-serif;overflow:hidden}
 button,select,input{font:inherit;color:var(--fg);background:var(--panel2);border:1px solid var(--line);border-radius:5px;padding:3px 8px}
 button{cursor:pointer}button:hover{border-color:#555}button.on{background:#3a3f4b;border-color:var(--acc);color:#fff}
 button.rec.on,#recBtn.on{background:var(--rec);border-color:var(--rec);color:#fff}input[type=range]{padding:0;width:70px;vertical-align:middle}
@@ -12,15 +12,15 @@ button.rec.on,#recBtn.on{background:var(--rec);border-color:var(--rec);color:#ff
 #top .sep{width:1px;height:22px;background:var(--line);margin:0 4px}#pos{font-family:ui-monospace,Consolas,monospace;min-width:74px;text-align:center}
 #name{font-weight:600;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #scroll{overflow:auto;position:relative}#tl{position:relative}
-.row{display:flex;height:34px;border-bottom:1px solid var(--line)}.row.grp{height:24px;background:#1a1b20}
-.hd{position:sticky;left:0;z-index:5;width:290px;min-width:290px;overflow:hidden;background:var(--panel);border-right:1px solid var(--line);display:flex;align-items:center;gap:4px;padding:0 6px}
-.hd .nm{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;cursor:text}.hd button{padding:1px 6px;font-size:11px}.hd select{font-size:11px;padding:1px 2px;max-width:88px}.hd .nm{max-width:64px}.hd select[data-act=kit]{max-width:62px}.hd select[data-act=drum]{max-width:76px}
+.row{display:flex;height:var(--rowh);border-bottom:1px solid var(--line)}.row.grp{height:24px;background:#1a1b20}
+.hd{position:sticky;left:0;z-index:5;width:var(--hdw);min-width:var(--hdw);overflow:hidden;background:var(--panel);border-right:1px solid var(--line);display:flex;align-items:center;gap:4px;padding:0 6px}
+.hd .nm{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;cursor:text}.hd button{padding:1px 6px;font-size:.85em}.hd select{font-size:.85em;padding:1px 2px;min-width:0;flex:0 1 auto}.hd .nm{min-width:40px}.nm small{display:block;font-size:.78em;color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.15}
 .row.selrow .hd{background:#2a2d36}.lane{position:relative;flex:none}
 #ruler{position:sticky;top:0;z-index:6;display:flex;height:40px;background:var(--panel);border-bottom:1px solid var(--line)}
-#ruler .hd{flex-direction:column;align-items:flex-start;justify-content:center;font-size:11px;color:var(--mut)}
+#ruler .hd{flex-direction:column;align-items:flex-start;justify-content:center;font-size:.85em;color:var(--mut)}#hdgrip{position:absolute;right:0;top:0;bottom:0;width:7px;cursor:col-resize;background:var(--line)}#hdgrip:hover{background:var(--acc)}
 #rl{position:relative;cursor:pointer}.bn{position:absolute;bottom:2px;font-size:10px;color:var(--mut)}.sec{position:absolute;top:2px;font-size:11px;padding:0 4px;border-left:2px solid var(--acc);color:var(--fg);cursor:pointer;white-space:nowrap}
 #loopbar{position:absolute;top:20px;height:6px;background:var(--acc);opacity:.65;border-radius:3px}
-.blk{position:absolute;top:3px;height:27px;border-radius:5px;overflow:hidden;cursor:grab;border:1px solid rgba(255,255,255,.18);font-size:11px;padding:1px 4px;color:#fff;white-space:nowrap}
+.blk{position:absolute;top:3px;height:calc(var(--rowh) - 7px);border-radius:5px;overflow:hidden;cursor:grab;border:1px solid rgba(255,255,255,.18);font-size:11px;padding:1px 4px;color:#fff;white-space:nowrap}
 .blk.sel{outline:2px solid var(--sel);z-index:3}.blk canvas{position:absolute;left:0;top:0;pointer-events:none;opacity:.75}.blk span{position:relative;text-shadow:0 1px 2px #000}
 .refwave{position:absolute;top:4px;height:25px;background:rgba(95,135,201,.18);border-radius:3px}
 #head{position:absolute;top:0;width:2px;background:var(--sel);z-index:8;pointer-events:none}
@@ -54,7 +54,7 @@ button.rec.on,#recBtn.on{background:var(--rec);border-color:var(--rec);color:#ff
   <button id="undoBtn" title="Undo (Ctrl+Z)">↶</button><button id="redoBtn" title="Redo (Ctrl+Y)">↷</button>
   <button id="zoomOut" title="Zoom out">−</button><button id="zoomIn" title="Zoom in">+</button>
   <span class="sep"></span>
-  <button id="exportBtn">Export ▾</button><button id="syncBtn" title="Measure your mic delay once">Mic timing</button><button id="helpBtn">Help</button>
+  <button id="viewBtn" title="Text size, row height, panel sizes">View ▾</button><button id="exportBtn">Export ▾</button><button id="syncBtn" title="Measure your mic delay once">Mic timing</button><button id="helpBtn">Help</button>
   <a href="/" style="margin-left:auto;color:var(--mut)">MouthMixer</a>
 </div>
 <div id="scroll"><div id="tl"></div></div>

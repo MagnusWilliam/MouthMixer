@@ -165,6 +165,65 @@ def ref_audio(slug: str, stem: str) -> Path:
     return out
 
 
+FRIENDLY = {"wind": "sax / woodwinds", "brass": "brass", "trumpet": "trumpet", "trombone": "trombone", "saxophone": "sax",
+            "strings": "strings", "bowed_strings": "strings", "violin": "violins", "viola": "violas", "cello": "cellos",
+            "double-bass": "double bass", "keys": "keys", "piano": "piano", "digital-piano": "electric piano",
+            "organ": "organ", "synth": "synth", "pad": "synth pad", "electric-guitar": "electric guitar",
+            "acoustic-guitar": "acoustic guitar", "guitar": "guitar", "flute": "flute", "harp": "harp", "bells": "bells",
+            "back-vocal": "backing vocals", "vocal": "vocals", "lead-vocal": "lead vocal", "percussion": "percussion",
+            "fx": "sound effects", "choir": "choir", "mallets": "mallets", "accordion": "accordion"}
+
+
+def contents(slug: str) -> dict:
+    """What each main part of a reference probably holds: every finer separated part (53-stem model) goes to the main
+    part it overlaps most (the same audio, so their waveforms line up), loudest first. Cached per song."""
+    out_p = root() / "refs" / slug / "contents.json"
+    if out_p.exists():
+        return json.loads(out_p.read_text())
+    import librosa
+
+    d = config.home() / "analysis" / slug
+    mega = next((p for p in (d / "mega_full").glob("*") if p.is_dir()), None)
+    q = json.loads((d / "quick.json").read_text())
+    sr = 8000
+    main = {p.stem: librosa.load(str(p), sr=sr, mono=True)[0] for p in (d / "stems_sw").glob("*.wav") if p.stem not in ("drums",)}
+    for k in main:
+        main[k] = main[k] / (np.linalg.norm(main[k]) + 1e-9)
+    found: dict[str, list] = {k: [] for k in main}
+    skip = ("kick", "snare", "toms", "hh", "drum", "cymbal", "ride", "crash")
+    for n, lvl in q.get("inventory", []):
+        if lvl < -32 or any(k in n for k in skip) or not mega or not (mega / f"{n}.wav").exists():
+            continue
+        x = librosa.load(str(mega / f"{n}.wav"), sr=sr, mono=True)[0]
+        x = x / (np.linalg.norm(x) + 1e-9)
+        best = max(main, key=lambda k: float(np.dot(x[: len(main[k])], main[k][: len(x)])))
+        name = FRIENDLY.get(n, n.replace("-", " "))
+        if name not in found[best]:
+            found[best].append(name)
+    res = {f"sw/{k}": v[:5] for k, v in found.items() if v}
+    out_p.parent.mkdir(parents=True, exist_ok=True)
+    out_p.write_text(json.dumps(res))
+    return res
+
+
+def envelope(slug: str, stem: str) -> dict:
+    """A part's loudness every 50 ms (dB under its loudest moment, floored at -60), for drawing where it plays."""
+    kind, name = stem.split("/", 1)
+    out = root() / "refs" / slug / f"{kind}_{name}.env.json"
+    if out.exists():
+        return json.loads(out.read_text())
+    import soundfile as sf
+
+    y, sr = sf.read(ref_audio(slug, stem))
+    hop = int(0.05 * sr)
+    n = len(y) // hop
+    rms = np.sqrt(np.mean(y[: n * hop].reshape(n, hop) ** 2, axis=1)) + 1e-9
+    db = np.clip(20 * np.log10(rms / rms.max()), -60, 0)
+    res = {"hop": 0.05, "db": [int(round(v)) for v in db]}
+    out.write_text(json.dumps(res))
+    return res
+
+
 def transcribe(y: np.ndarray, sr: int, mode: str) -> list[list[float]]:
     """A recording -> notes, times in seconds from the recording's first sample.
     drum: [t, velocity]   pitch: [t, duration, midi (float), velocity]"""
@@ -290,6 +349,17 @@ def add_routes(app: FastAPI) -> None:
     @app.get("/api/blocks/ref/{slug}/{kind}/{name}")
     def ref(slug: str, kind: str, name: str):
         return FileResponse(ref_audio(slug, f"{kind}/{name}"), media_type="audio/ogg", headers={"Cache-Control": "max-age=86400"})
+
+    @app.get("/api/blocks/ref/{slug}/env/{kind}/{name}")
+    def ref_env(slug: str, kind: str, name: str):
+        return envelope(slug, f"{kind}/{name}")
+
+    @app.get("/api/blocks/ref/{slug}/contents")
+    def ref_contents(slug: str):
+        try:
+            return {"contents": contents(slug)}
+        except Exception:
+            return {"contents": {}}
 
     @app.get("/api/blocks/projects")
     def projects():

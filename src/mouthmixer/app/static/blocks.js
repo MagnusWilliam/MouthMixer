@@ -13,7 +13,15 @@ const toast = (m, ms = 2600) => { const t = $("#toast"); t.textContent = m; t.st
 const SCALES = { minor: [0, 2, 3, 5, 7, 8, 10], major: [0, 2, 4, 5, 7, 9, 11] };
 const NOTE = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"];
 const HUE = { drum: 18, keys: 210, bass: 280, horns: 40, winds: 160, strings: 340, guitar: 100, synth: 190, voice: 300 };
-const HDW = 290;
+let HDW = 290;
+const VIEW = Object.assign({ hdw: 290, rowh: 34, fs: 13, edh: 280 }, (() => { try { return JSON.parse(localStorage.getItem("blocks-view") || "{}"); } catch (e) { return {}; } })());
+function applyView(keep) {
+  const st = document.documentElement.style; HDW = VIEW.hdw;
+  st.setProperty("--hdw", VIEW.hdw + "px"); st.setProperty("--rowh", VIEW.rowh + "px"); st.setProperty("--fs", VIEW.fs + "px"); st.setProperty("--edh", VIEW.edh + "px");
+  if (keep) try { localStorage.setItem("blocks-view", JSON.stringify(VIEW)); } catch (e) {}
+}
+applyView();
+let CONTENTS = {};  // what the reference's main parts probably hold
 
 let S = null;          // sounds catalogue
 let REFS = [];         // reference songs
@@ -48,7 +56,11 @@ function change(fn, keepRedo) {  // every edit goes through here: undo point, re
   if (!keepRedo) hist.redo = [];
   fn(); after();
 }
-function after() { Eng.rebuild(); drawAll(); save(); }
+function after() { Eng.rebuild(); drawAll(); save(); loadContents(); }
+async function loadContents() {  // what the reference's main parts probably hold (worked out once per song, cached)
+  if (!P || !P.ref || loadContents.slug === P.ref.slug) return; loadContents.slug = P.ref.slug; CONTENTS = {};
+  try { CONTENTS = (await (await api(`/api/blocks/ref/${P.ref.slug}/contents`)).json()).contents; drawTimeline(); } catch (e) {}
+}
 let saveT = null;
 function save() {
   $("#saved").textContent = "saving…"; clearTimeout(saveT);
@@ -295,7 +307,7 @@ async function syncTest() {
 function drawAll() { drawTimeline(); drawEditor(); $("#name").textContent = P.name; $("#tempo").textContent = `${Math.round(P.bpm * 10) / 10} BPM · ${NOTE[P.tonic]} ${P.mode}`; }
 function drawTimeline() {
   const W = P.bars * zoom, tl = $("#tl"); tl.style.width = (HDW + W) + "px";
-  let h = `<div id="ruler"><div class="hd"><span>Bars: drag to set the loop</span><span>Double-click: add a section name</span></div><div id="rl" style="width:${W}px">`;
+  let h = `<div id="ruler"><div class="hd"><span>Bars: drag to set the loop</span><span>Double-click: add a section name</span><div id="hdgrip" title="Drag to make the names column wider"></div></div><div id="rl" style="width:${W}px">`;
   for (let b = 0; b < P.bars; b++) if (b % (zoom < 30 ? 4 : 1) === 0) h += `<span class="bn" style="left:${b * zoom + 2}px">${b + 1}</span>`;
   for (const s of P.sections) h += `<span class="sec" data-sec="${P.sections.indexOf(s)}" style="left:${s.bar * zoom}px">${esc(s.name)}</span>`;
   if (Eng.loop.on || Eng.loop.b > Eng.loop.a) h += `<div id="loopbar" style="left:${Eng.loop.a / 4 * zoom}px;width:${(Eng.loop.b - Eng.loop.a) / 4 * zoom}px;opacity:${Eng.loop.on ? 0.8 : 0.3}"></div>`;
@@ -306,20 +318,21 @@ function drawTimeline() {
     if (ref) for (const st of ref.stems) {
       const o = P.ref.stems[st.id] || {};
       if (!P.ref.showAll && !st.id.startsWith("sw/") && !o.on) continue;
-      h += `<div class="row" data-ref="${st.id}"><div class="hd"><span class="nm" style="color:${o.on ? "var(--fg)" : "var(--mut)"}">${esc(st.name)}</span>
+      const holds = CONTENTS[st.id] && CONTENTS[st.id].length ? "probably: " + CONTENTS[st.id].join(", ") : "";
+      h += `<div class="row" data-ref="${st.id}"><div class="hd"><span class="nm" title="${esc(st.name + (holds ? " (" + holds + ")" : ""))}" style="color:${o.on ? "var(--fg)" : "var(--mut)"}">${esc(st.name)}${holds ? `<small>${esc(holds)}</small>` : ""}</span>
         <button data-act="refon" class="${o.on ? "on" : ""}" title="Hear this part (also while recording)">${o.on ? "On" : "Off"}</button>
         <input type="range" min="0" max="1.2" step="0.05" value="${o.vol ?? 0.8}" data-act="refvol" title="Volume"></div>
-        <div class="lane" style="width:${W}px">${o.on ? `<div class="refwave" style="left:0;width:${W}px"></div>` : ""}</div></div>`;
+        <div class="lane" style="width:${W}px"><canvas class="refenv" data-env="${st.id}" data-on="${o.on ? 1 : 0}" width="${Math.min(W, 32000)}" height="${VIEW.rowh - 6}" style="position:absolute;left:0;top:3px;width:${W}px;height:${VIEW.rowh - 6}px"></canvas></div></div>`;
     }
   }
   h += `<div class="row grp"><div class="hd"><b>Your parts</b><span style="flex:1"></span><button data-act="myquick" title="Mute / unmute groups of your parts at once">Quick ▾</button><button data-act="adddrum">+ Drum</button><button data-act="addinst">+ Instrument</button></div><div class="lane" style="width:${W}px"></div></div>`;
   for (const r of P.rows) {
     const opts = r.kind === "drum"
-      ? `<select data-act="drum">${S.drums.map(d => `<option value="${d.note}" ${d.note === r.drum ? "selected" : ""}>${esc(d.name)}</option>`).join("")}</select><select data-act="kit">${S.kits.map(k => `<option value="${k.id}" ${k.id === r.sound ? "selected" : ""}>${esc(k.name.split(" (")[0])}</option>`).join("")}</select>`
-      : `<select data-act="inst">${S.instruments.map(i => `<option value="${i.id}" ${i.id === r.sound ? "selected" : ""}>${esc(i.name)}</option>`).join("")}</select>`;
+      ? `<select data-act="drum" title="${esc((S.drums.find(d => d.note === r.drum) || {}).name || "")}">${S.drums.map(d => `<option value="${d.note}" ${d.note === r.drum ? "selected" : ""}>${esc(d.name)}</option>`).join("")}</select><select data-act="kit">${S.kits.map(k => `<option value="${k.id}" ${k.id === r.sound ? "selected" : ""}>${esc(k.name.split(" (")[0])}</option>`).join("")}</select>`
+      : `<select data-act="inst" title="${esc((instr(r.sound) || {}).name || "")}">${S.instruments.map(i => `<option value="${i.id}" ${i.id === r.sound ? "selected" : ""}>${esc(i.name)}</option>`).join("")}</select>`;
     h += `<div class="row ${sel.row === r.id ? "selrow" : ""}" data-row="${r.id}"><div class="hd">
       <button data-act="arm" class="rec ${sel.row === r.id ? "on" : ""}" title="Record into this row">●</button>
-      ${r.kind === "drum" ? "" : `<span class="nm" data-act="rename" title="Double-click to rename">${esc(r.name)}</span>`}${opts}
+      ${r.kind === "drum" ? "" : `<span class="nm" data-act="rename" title="${esc(r.name)} (double-click to rename)">${esc(r.name)}</span>`}${opts}
       <button data-act="mute" class="${r.mute ? "on" : ""}" title="Mute">M</button><button data-act="solo" class="${r.solo ? "on" : ""}" title="Solo">S</button>
       <input type="range" min="0" max="1.2" step="0.05" value="${r.vol ?? 0.8}" data-act="vol" title="Volume" style="width:44px">
       <button data-act="delrow" title="Delete this row">×</button></div>
@@ -327,7 +340,7 @@ function drawTimeline() {
     for (const b of P.blocks.filter(x => x.row === r.id)) {
       const p = pat(b.pattern); if (!p) continue;
       const hue = HUE[family(r)] ?? 200, n = uses(p.id);
-      h += `<div class="blk ${sel.block === b.id ? "sel" : ""}" data-blk="${b.id}" style="left:${b.bar * zoom}px;width:${p.bars * zoom - 2}px;background:hsl(${hue} 45% ${n > 1 ? 34 : 28}%)"><canvas width="${p.bars * zoom}" height="27"></canvas><span>${esc(p.name)}${n > 1 ? ` ×${n}` : ""}</span></div>`;
+      h += `<div class="blk ${sel.block === b.id ? "sel" : ""}" data-blk="${b.id}" style="left:${b.bar * zoom}px;width:${p.bars * zoom - 2}px;background:hsl(${hue} 45% ${n > 1 ? 34 : 28}%)"><canvas width="${p.bars * zoom}" height="${VIEW.rowh - 7}"></canvas><span>${esc(p.name)}${n > 1 ? ` ×${n}` : ""}</span></div>`;
     }
     h += `</div></div>`;
   }
@@ -337,14 +350,37 @@ function drawTimeline() {
   tl.innerHTML = h + g + `<div id="head"></div>`;
   $("#head").style.height = tl.scrollHeight + "px";
   for (const el of tl.querySelectorAll(".blk")) drawMini(el);
+  for (const el of tl.querySelectorAll(".refenv")) drawEnv(el);
   drawHead();
 }
 function drawMini(el) {  // a block's notes, small
   const b = P.blocks.find(x => x.id === el.dataset.blk), p = pat(b.pattern), r = row(b.row), c = el.querySelector("canvas"), g = c.getContext("2d");
   g.fillStyle = "rgba(255,255,255,.85)";
   const ns = tidyNotes(p), w = c.width / (p.bars * 4);
-  if (r.kind === "drum") for (const n of ns) g.fillRect(n[0] * w, 16, 2, 9);
-  else { const ps = ns.map(n => n[2]), lo = Math.min(...ps) - 1, hi = Math.max(...ps) + 1; for (const n of ns) g.fillRect(n[0] * w, 25 - (n[2] - lo) / (hi - lo || 1) * 14, Math.max(2, n[1] * w), 2); }
+  const H = c.height;
+  if (r.kind === "drum") for (const n of ns) g.fillRect(n[0] * w, H * 0.58, 2, H * 0.33);
+  else { const ps = ns.map(n => n[2]), lo = Math.min(...ps) - 1, hi = Math.max(...ps) + 1; for (const n of ns) g.fillRect(n[0] * w, H - 2 - (n[2] - lo) / (hi - lo || 1) * (H * 0.5), Math.max(2, n[1] * w), 2); }
+}
+const ENV = {};  // the original's parts: loudness every 50 ms, to show where each one plays
+function drawEnv(c) {
+  const id = c.dataset.env, ref = refOf(); if (!ref) return;
+  const e = ENV[ref.slug + id];
+  if (!e) {
+    if (ENV[ref.slug + id] === undefined) {
+      const [kind, name] = id.split("/"); ENV[ref.slug + id] = null;
+      api(`/api/blocks/ref/${ref.slug}/env/${kind}/${encodeURIComponent(name)}`).then(r => r.json()).then(j => { ENV[ref.slug + id] = j; const el = document.querySelector(`.refenv[data-env="${id}"]`); if (el) drawEnv(el); }).catch(() => {});
+    }
+    return;
+  }
+  const g = c.getContext("2d"), H = c.height, k = c.width / (P.bars * zoom), on = c.dataset.on === "1";
+  g.clearRect(0, 0, c.width, H);
+  for (let x = 0; x < c.width; x++) {
+    const beat = x / k / zoom * 4, i = Math.floor(Eng.refTime(beat) / e.hop); if (i < 0 || i >= e.db.length) continue;
+    const v = (e.db[i] + 60) / 60; if (v <= 0.08) continue;  // quieter than ~-55 dB: silent / bleed
+    const a = v > 0.5 ? 1 : v * 1.4;  // where the part really plays stands out; faint bleed stays faint
+    g.fillStyle = on ? `rgba(110,150,220,${0.25 + 0.65 * a})` : `rgba(140,140,150,${0.12 + 0.3 * a})`;
+    const h = Math.max(1, v * H); g.fillRect(x, (H - h) / 2, 1, h);
+  }
 }
 function drawHead() {
   const hd = $("#head"); if (!hd) return;
@@ -356,6 +392,12 @@ function drawHead() {
 // ------------------------------------------------------------------ timeline interaction
 function laneBar(e, el) { const r = el.getBoundingClientRect(); return Math.max(0, Math.floor((e.clientX - r.left) / zoom)); }
 $("#scroll").addEventListener("mousedown", e => {
+  if (e.target.id === "hdgrip") {  // drag the names column wider / narrower
+    const x0 = e.clientX, w0 = VIEW.hdw;
+    const mv = ev => { VIEW.hdw = Math.max(200, Math.min(700, w0 + ev.clientX - x0)); applyView(); drawTimeline(); };
+    const up = () => { removeEventListener("mousemove", mv); removeEventListener("mouseup", up); applyView(true); };
+    addEventListener("mousemove", mv); addEventListener("mouseup", up); e.preventDefault(); return;
+  }
   const blk = e.target.closest(".blk"), rl = e.target.closest("#rl");
   if (e.button === 2) return;
   if (blk) return dragBlock(e, blk);
@@ -616,6 +658,12 @@ $("#syncBtn").onclick = () => syncTest().catch(e => toast(e.message));
 $("#helpBtn").onclick = help;
 $("#fileBtn").onclick = e => menu(e, [["New song…", newDialog], ["Open…", openDialog], ["Import MIDI into this song…", () => $("#midiFile").click()],
   ["Song settings (tempo, key)…", settingsDialog]]);
+$("#viewBtn").onclick = e => menu(e, [
+  ["Text: larger", () => { VIEW.fs = Math.min(20, VIEW.fs + 1); applyView(true); drawAll(); }], ["Text: smaller", () => { VIEW.fs = Math.max(10, VIEW.fs - 1); applyView(true); drawAll(); }],
+  ["Rows: taller", () => { VIEW.rowh = Math.min(64, VIEW.rowh + 4); applyView(true); drawAll(); }], ["Rows: shorter", () => { VIEW.rowh = Math.max(26, VIEW.rowh - 4); applyView(true); drawAll(); }],
+  ["Names column: wider", () => { VIEW.hdw = Math.min(700, VIEW.hdw + 40); applyView(true); drawAll(); }], ["Names column: narrower", () => { VIEW.hdw = Math.max(200, VIEW.hdw - 40); applyView(true); drawAll(); }],
+  ["Editor: taller", () => { VIEW.edh = Math.min(innerHeight - 140, VIEW.edh + 60); applyView(true); drawEditor(); }], ["Editor: shorter", () => { VIEW.edh = Math.max(90, VIEW.edh - 60); applyView(true); drawEditor(); }],
+  ["Reset the layout", () => { Object.assign(VIEW, { hdw: 290, rowh: 34, fs: 13, edh: 280 }); applyView(true); drawAll(); }]]);
 $("#exportBtn").onclick = e => menu(e, [["MIDI: whole song (for FL Studio)", () => exportMidi()], ["MIDI: selected row only", () => sel.row ? exportMidi(sel.row) : toast("Select a row first (its ● button).")],
   ["WAV: your parts mixed", exportWav]]);
 addEventListener("keydown", e => {
@@ -630,7 +678,7 @@ addEventListener("keydown", e => {
   else if (e.key === "Delete" || e.key === "Backspace") { const b = P.blocks.find(x => x.id === sel.block); if (b) delBlock(b); }
 });
 (function split() {  // drag the bar between the blocks and the editor
-  $("#split").addEventListener("mousedown", e => { const y0 = e.clientY, h0 = $("#ed").offsetHeight; const mv = ev => { document.documentElement.style.setProperty("--edh", Math.max(120, Math.min(innerHeight - 160, h0 - (ev.clientY - y0))) + "px"); }; const up = () => { removeEventListener("mousemove", mv); removeEventListener("mouseup", up); drawEditor(); }; addEventListener("mousemove", mv); addEventListener("mouseup", up); });
+  $("#split").addEventListener("mousedown", e => { const y0 = e.clientY, h0 = $("#ed").offsetHeight; const mv = ev => { VIEW.edh = Math.max(90, Math.min(innerHeight - 140, h0 - (ev.clientY - y0))); applyView(); }; const up = () => { removeEventListener("mousemove", mv); removeEventListener("mouseup", up); applyView(true); drawEditor(); }; addEventListener("mousemove", mv); addEventListener("mouseup", up); });
 })();
 addEventListener("resize", () => drawEditor());
 
@@ -660,7 +708,7 @@ async function openDialog() {
 async function openProject(n) {
   P = await (await api(`/api/blocks/projects/${encodeURIComponent(n)}`)).json(); P.name = n;
   hist.undo = []; hist.redo = []; sel = { block: null, row: null }; localStorage.setItem("blocks-last", n);
-  await Eng.init(); Eng.rebuild(); drawAll(); $("#saved").textContent = "opened";
+  await Eng.init(); Eng.rebuild(); drawAll(); loadContents(); $("#saved").textContent = "opened";
 }
 function settingsDialog() {
   dlg(`<h2>Song settings</h2><label>Tempo (BPM)${P.ref ? " — set by the reference" : ""}</label><input id="sBpm" type="number" step="0.1" value="${P.bpm}" ${P.ref ? "disabled" : ""}>
