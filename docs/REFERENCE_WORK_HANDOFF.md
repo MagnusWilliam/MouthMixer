@@ -45,16 +45,26 @@ then `docs/PERSONA_PRODUCTION.md` sections 11-15 (the measured lessons).
 - Pull the Trigger: `sfz:tenor_sax` (sax section), `sfz:trumpet_ff` (Iowa fortissimo, the only bright enough trumpet),
   `sfz:violins_spic` (spiccato riff). Its drum kit is NOT matched yet (live kit): do a DrumSep shoot-out.
 
-## Status of each piece (2026-10-17 evening)
+## Status of each piece (2026-10-18, after the overnight batch)
 - **Color Your Night proofs**: rounds 1-18 in `listening/color-your-night/` + `report.html` (newest round on top).
   Bass/drums/organ accepted. Guitar still the weak spot (separation-limited; one guitar, +12 cents; pattern version as
   an alternative). Piano: three layers (acoustic back, FM e-piano melody, a quiet high acoustic layer); round 18 made
   the back part simple held chords per the user. Flute good; low notes fixed in r18.
 - **Pull the Trigger**: dissected (`listening/pull-the-trigger/report.html`): **146 BPM straight, not 97.5 shuffle**.
-  No part-by-part comparison proofs yet (the user asked for them).
-- **Songs in the app** (song ids): Paint the City `make-20261017-195854-758a`, Neon Undertow `...200502-d123`,
-  Afterglow Avenue `...201039-740a`, Velvet Static `...201658-a429` (listening/night-city/), Safety Off
-  `...211454-aa85` (listening/safety-off/). Superseded builds are tossed (recoverable 7 days).
+  Part-by-part proofs in `round1/` and `round2/` (fitted tones in `assets/tone/ptt.json`, cello line added). Weak spot:
+  the loudness shape in the intro (bass, sax, trumpet).
+- **Burn My Dread, It's Going Down Now**: run through `tools/dissect.sh` + `tools/quick_dissect.py` (first_look.html each).
+  Both have a snare as loud on every beat as on 2 and 4, so the tempo is ambiguous (97.5 or 195; 84 or 168): the user
+  picks by ear from the `tempo_check_*.ogg` clicks (REVIEW items 28-31). Build the comparisons on the chosen grid.
+- **quick_dissect tempo logic**: candidates folded into 72-160 BPM, refined on the snare's two-beat cycle, then the
+  bar grid follows *tracked beats* (a fixed grid smeared Burn My Dread); the crispest kick/snare bar wins.
+- **Songs in the app** (overnight re-render 2026-10-17 23:23-00:25, intros + fixes from the user's notes, all takes
+  0.84-0.94): Paint the City `make-20261017-232325-355f`, Neon Undertow `...233059-d87a`, Afterglow Avenue
+  `...233922-e9fa`, Velvet Static `...234915-d87f` (listening/night-city/), Safety Off `...235906-b422` (kit:ptt,
+  ptt tones, cellos, bridge horns; listening/safety-off/). The previous builds (`...195854-758a`, `...200502-d123`,
+  `...201039-740a`, `...201658-a429`, `...211454-aa85`) are still in the app: toss them once the user has compared.
+- **Review page**: `listening/REVIEW.html`, 31 items (songs, 16 hook sketches, Pull the Trigger proofs, Color Your Night
+  round 18, the two tempo questions).
 
 ## The user's latest notes (to act on)
 - All Night City songs: **proper intros** (melody first, band after). Afterglow Avenue: trumpets don't suit it; the

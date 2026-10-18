@@ -13,6 +13,7 @@ from pathlib import Path
 import librosa
 import numpy as np
 
+from mouthmixer.arrange.render import write_audio
 from mouthmixer.reference.analyse import SR, load
 
 slug, title = sys.argv[1], sys.argv[2]
@@ -48,34 +49,73 @@ for i in np.argsort(tg)[::-1]:
 sn_t, sn_l = H.get("snare", (np.array([]), np.array([])))
 loud = sn_t[sn_l > np.percentile(sn_l, 90) - 8] if len(sn_l) else sn_t
 lock = lambda t, p: float(np.abs(np.mean(np.exp(2j * np.pi * t / p)))) if len(t) else 0.0
-scored = []
-for c in cands:
-    grid = np.arange(c - 3, c + 3, 0.02)
-    best = max((lock(loud, 2 * 60 / b), b) for b in grid)
-    scored.append((best[0], best[1]))
-lockv, BPM = max(scored)
-BEAT = 60 / BPM
-ph = np.angle(np.mean(np.exp(2j * np.pi * loud / BEAT))) / (2 * np.pi) if len(loud) else 0.0
-t0 = (ph % 1) * BEAT
-# ---- the bar line: loud crashes (section starts) by beat position; fills land on the beat before
 crash_t, crash_l = H.get("crash", (np.array([]), np.array([])))
 top = crash_t[crash_l >= np.percentile(crash_l, 97)] if len(crash_l) else crash_t
-bpos = np.bincount(np.round((top - t0) / BEAT).astype(int) % 4, minlength=4) if len(top) else np.ones(4)
-down = int(np.argmax(bpos))
-t1 = t0 + down * BEAT
+
+
+def beats_of(bpm):
+    """Tracked beats near this tempo (a live or drifting tempo smears a fixed grid; 0.1 BPM off over a 4-minute song
+    is 0.4 of a beat), rotated so beat 0 is a bar start: the snare's backbeat on 2 and 4, the loudest crashes on 1."""
+    _, bt = librosa.beat.beat_track(onset_envelope=oenv, sr=SR, hop_length=512, start_bpm=bpm, tightness=400, units="time")
+    pos = lambda t: np.interp(t, bt, np.arange(len(bt)), left=np.nan, right=np.nan)
+    sn = pos(loud)
+    sn = sn[~np.isnan(sn)]
+    on_beat = np.abs(sn - np.round(sn)) < 0.15
+    back = np.bincount(np.round(sn[on_beat]).astype(int) % 2, minlength=2)  # parity of the backbeat
+    cr = pos(top)
+    cr = np.round(cr[~np.isnan(cr)]).astype(int)
+    down = int(np.argmax([np.sum(cr % 4 == r) for r in range(4) if r % 2 != int(np.argmax(back)) % 2] or [0]))
+    starts = [r for r in range(4) if r % 2 != int(np.argmax(back)) % 2]
+    return bt, starts[down] if starts else 0
+
+
+def steps_of(t, bt, first):
+    """Each hit's 16th-step within the bar (0-15), and its offset from that step in ms."""
+    pos = np.interp(t, bt, np.arange(len(bt)), left=np.nan, right=np.nan) - first
+    ok = ~np.isnan(pos) & (pos >= 0)
+    beat = np.median(np.diff(bt))
+    q = pos[ok] * 4
+    return np.round(q).astype(int) % 16, (q - np.round(q)) / 4 * beat * 1000, ok
+
+
+def crisp(bt, first):
+    """How cleanly kick and snare fall into a repeating 16-step bar (1 = every step always or never hit)."""
+    nb = max(1.0, (len(bt) - first) / 4)
+    out = []
+    for k in ("kick", "snare"):
+        t = H.get(k, (np.array([]),))[0]
+        if len(t):
+            st, _, _ = steps_of(t, bt, first)
+            c = np.clip(np.bincount(st, minlength=16) / nb, 0, 1)
+            out.append(float(np.mean(np.abs(2 * c - 1))))
+    return float(np.mean(out)) if out else 0.0
+
+
+# Tempo: candidates folded into 72-160 (a faster grid always looks crisper, more empty steps; Burn My Dread's 194 is
+# 97 double), each refined on the snare's two-beat cycle, then the crispest bar wins (Pull the Trigger: 146, not 97.5).
+scored = []
+for c in sorted({round(x, 1) for c in cands for x in (c, c / 2, c * 2) if 72 <= x < 160}):
+    grid = np.arange(c - 2, c + 2, 0.02)
+    bpm = float(max(grid, key=lambda b: lock(loud, 2 * 60 / b)))
+    bt, first = beats_of(bpm)
+    scored.append((crisp(bt, first), lock(loud, 2 * 60 / bpm), bpm, bt, first))
+crispv, lockv, BPM, BT, FIRST = max(scored, key=lambda x: x[0])
+BEAT = 60 / BPM
+t1 = float(BT[FIRST])
+scored = [(c, l, b) for c, l, b, _, _ in scored]
 # ---- swing: where the hats' off-beat 8ths land
 hh_t = H.get("hh", (np.array([]),))[0]
-fr = ((hh_t - t1) / BEAT) % 1
+_, _, okh = steps_of(hh_t, BT, FIRST) if len(hh_t) else (None, None, np.array([], bool))
+fr = (np.interp(hh_t, BT, np.arange(len(BT))) - FIRST)[okh] % 1 if len(hh_t) else np.array([])
 swing8 = float(np.median(fr[(fr > 0.3) & (fr < 0.85)])) if len(fr) else 0.5
 # ---- each piece's 16-step pattern (x = most bars, g = some), level under its loud hits, push
 pats = {}
-nbars = (dur - t1) / (4 * BEAT)
+nbars = (len(BT) - FIRST) / 4
 for k, (t, l) in H.items():
     if not len(t):
         continue
-    pos = (t - t1) / BEAT
-    st = np.round(pos * 4).astype(int) % 16
-    dev = (pos * 4 - np.round(pos * 4)) / 4 * BEAT * 1000
+    st, dev, ok = steps_of(t, BT, FIRST)
+    l = l[ok]
     ref = np.percentile(l, 90)
     cnt = np.bincount(st, minlength=16) / max(1, nbars)
     pat = "".join("x" if c > 0.5 else ("g" if c > 0.15 else ".") for c in cnt)
@@ -95,12 +135,38 @@ for p in sorted(M.glob("*.wav")):
     if r > -30:
         inv.append((p.stem, round(float(r), 1), x))
 inv.sort(key=lambda t: -t[1])
-blocks = [(b, t1 + b * 4 * BEAT, t1 + (b + 8) * 4 * BEAT) for b in range(0, int(nbars), 8)]
+bar_t = lambda b: float(np.interp(FIRST + 4 * b, np.arange(len(BT)), BT, right=BT[-1] + (FIRST + 4 * b - len(BT) + 1) * BEAT))
+blocks = [(b, bar_t(b), bar_t(b + 8)) for b in range(0, int(nbars), 8)]
 amap = {n: [round(float(20 * np.log10(np.sqrt(np.mean(x[int(a * SR):int(min(e, dur) * SR)] ** 2)) / ref + 1e-9)), 0)
             for _, a, e in blocks] for n, _, x in inv[:14]}
 q = {"bpm": round(BPM, 2), "tempo_candidates": [round(c, 1) for c in cands], "snare_lock": round(lockv, 2),
+     "crispness": {round(b, 1): round(c, 2) for c, _, b in scored},
      "downbeat_s": round(float(t1), 3), "swing8": round(swing8, 3), "drums": pats, "census": cen,
      "inventory": [(n, r) for n, r, _ in inv], "blocks": [b for b, _, _ in blocks], "arrangement_db": amap}
+(D / "quick.json").write_text(json.dumps(q, indent=1))
+# ---- half or double? A snare as loud on every beat as on 2 and 4 reads equally well as a backbeat at twice the tempo
+# (Burn My Dread 97.5/195, It's Going Down Now 84/168). The numbers can't settle it; two 30 s click checks for the ear.
+sl = pats.get("snare", {}).get("level_db_by_step", {})
+every_beat = all(sl.get(st, -99) > -6 for st in (0, 4, 8, 12))
+checks = []
+if every_beat:
+    a0 = t1 + 32 * BEAT
+    seg = mix[:, int(a0 * SR):int(min(dur, a0 + 30) * SR)]
+    seg = seg / (np.abs(seg).max() + 1e-9) * 0.6
+    n = int(0.03 * SR)
+    tt = np.arange(n) / SR
+    for f in (1, 2):
+        y, k, t = seg.copy(), 0, 0.0
+        while t < seg.shape[1] / SR:
+            hi = k % 4 == 0  # the high click on each bar's 1
+            c = np.sin(2 * np.pi * (1600 if hi else 1000) * tt) * np.exp(-tt * 120) * (0.5 if hi else 0.3)
+            i = int(t * SR)
+            y[:, i:i + n] += c[: y.shape[1] - i]
+            k, t = k + 1, t + BEAT / f
+        name = f"tempo_check_{BPM * f:.0f}.ogg"
+        write_audio(y, OUT / name)
+        checks.append(name)
+q["tempo_question"] = checks
 (D / "quick.json").write_text(json.dumps(q, indent=1))
 # ---- the page
 css = (Path(__file__).resolve().parents[1] / "listening" / "color-your-night" / "report.html").read_text(encoding="utf-8")
@@ -114,8 +180,10 @@ html = f"""{head}
 as with Color Your Night and Pull the Trigger.</p>
 <h2>Tempo, feel, bar line</h2>
 <p><b>{BPM:.1f} BPM</b> (the tempo tracker's candidates {', '.join(f'{c:.1f}' for c in cands)}; the loud snare locks to a two-beat cycle
-at {BPM:.1f}: {lockv:.2f}). Off-beat 8ths land at {swing8:.2f} of the beat ({'straight' if swing8 < 0.56 else 'swung'}). The bar line from the
+at {BPM:.1f}: {lockv:.2f}; the tempo whose kick and snare fall most cleanly into a repeating bar wins:
+{', '.join(f'{b:.1f} → {c:.2f}' for c, _, b in sorted(scored, key=lambda x: x[2]))}; beats tracked, so a drifting tempo stays on the grid). Off-beat 8ths land at {swing8:.2f} of the beat ({'straight' if swing8 < 0.56 else 'swung'}). The bar line from the
 loud crash accents: first downbeat at {t1:.2f} s.</p>
+{"<p><b>Tempo question for the ear:</b> the snare is as loud on every beat as on 2 and 4, so this reads equally well at " + f"{BPM:.1f} (a busy breakbeat) or {2 * BPM:.1f} (a plain backbeat). Click checks, one click per beat and a high click on each bar's 1: " + ", ".join(f'<code>{c}</code>' for c in checks) + ". Which one feels like the song's pulse?</p>" if checks else ""}
 <h2>The groove (16 steps; x = most bars, g = some)</h2>
 <table><tr><th>Piece</th><th>Pattern</th><th>Push</th><th>Level by step (dB under its loud hits)</th></tr>{rows}</table>
 <h2>Instruments (YourMT3+ census, notes)</h2><p>{', '.join(f'{n} {k}' for n, k in cen)}</p>
@@ -124,5 +192,5 @@ loud crash accents: first downbeat at {t1:.2f} s.</p>
 <table><tr><th>Stem</th>{''.join(f'<th>{b}</th>' for b, _, _ in blocks)}</tr>{arr}</table>
 </main></body></html>"""
 (OUT / "first_look.html").write_text(html, encoding="utf-8")  # never over a hand-written report.html
-print(json.dumps({k: q[k] for k in ("bpm", "tempo_candidates", "snare_lock", "swing8")}), {k: v["pattern"] for k, v in pats.items()})
+print(json.dumps({k: q[k] for k in ("bpm", "crispness", "snare_lock", "swing8")}), {k: v["pattern"] for k, v in pats.items()})
 print("census", cen[:8])
