@@ -114,7 +114,8 @@ const Eng = {
     ev.sort((a, b) => a.beat - b.beat); this.events = ev;
     const ref = refOf();
     if (ref) for (const st of ref.stems) { const o = P.ref.stems[st.id]; const g = this.gainFor(st.id, this.refGain); g.gain.value = o && o.on ? (o.vol ?? 0.8) : 0; }
-    const end = Math.max(16, ...P.blocks.map(b => b.bar + (pat(b.pattern) || { bars: 0 }).bars));
+    const end = Math.max(16, ...P.blocks.map(b => b.bar + (pat(b.pattern) || { bars: 0 }).bars),
+      ref && ref.bars ? ref.bars + (P.ref.offsetBars || 0) - 8 : 0);  // never shorter than the original (it stopped mid-song)
     if (end + 8 > P.bars) P.bars = Math.ceil((end + 8) / 8) * 8;
   },
   async loadRefStem(id) {

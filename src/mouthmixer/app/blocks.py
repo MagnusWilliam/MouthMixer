@@ -133,7 +133,14 @@ def references() -> list[dict]:
         bt = j["beats_s"]
         first = int(j.get("first_bar_beat", 0))
         title = re.sub(r"\s+", " ", d.name.replace("-", " ")).title()
-        out.append({"slug": d.name, "title": title, "bpm": round(float(j["bpm"]), 2), "downbeat_s": float(bt[first]),
+        import soundfile as _sf
+
+        try:
+            dur = _sf.info(str(d / "in" / "mix.wav")).duration
+        except Exception:
+            dur = float(bt[-1])
+        n_bars = int(np.ceil((dur - float(bt[first])) / (4 * 60 / float(j["bpm"]))))
+        out.append({"slug": d.name, "title": title, "bpm": round(float(j["bpm"]), 2), "downbeat_s": float(bt[first]), "bars": n_bars,
                     "tempo_question": bool(j.get("tempo_question")), "stems": stems})
     return out
 
