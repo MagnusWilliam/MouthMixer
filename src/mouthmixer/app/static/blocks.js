@@ -27,6 +27,14 @@ let S = null;          // sounds catalogue
 let REFS = [];         // reference songs
 let P = null;          // the project
 let sel = { block: null, row: null };
+const SEL = new Set();  // every selected block (sel.block is the one shown in the editor)
+let CLIP = null;        // copied blocks: [{row, pattern, dbar}]
+const selected = () => P.blocks.filter(b => SEL.has(b.id) || b.id === sel.block);
+function dupGroup(list, offsetBars) {  // linked copies of these blocks, shifted; the copies become the selection
+  const made = list.map(b => ({ id: uid(), row: b.row, pattern: b.pattern, bar: b.bar + offsetBars }));
+  P.blocks.push(...made); SEL.clear(); made.forEach(b => SEL.add(b.id)); sel.block = made[0] ? made[0].id : null; return made;
+}
+const span = list => [Math.min(...list.map(b => b.bar)), Math.max(...list.map(b => b.bar + pat(b.pattern).bars))];
 let zoom = 46;         // px per bar
 const hist = { undo: [], redo: [] };
 
@@ -141,7 +149,7 @@ function save() {
 addEventListener("beforeunload", e => { if (dirty || Rec.pending.length) { e.preventDefault(); e.returnValue = ""; } });
 function undo() { if (!hist.undo.length) return; hist.redo.push(JSON.stringify(P)); P = JSON.parse(hist.undo.pop()); fixSel(); after(); }
 function redo() { if (!hist.redo.length) return; hist.undo.push(JSON.stringify(P)); P = JSON.parse(hist.redo.pop()); fixSel(); after(); }
-function fixSel() { if (sel.block && !P.blocks.find(b => b.id === sel.block)) sel.block = null; if (sel.row && !row(sel.row)) sel.row = null; }
+function fixSel() { for (const id of [...SEL]) if (!P.blocks.find(b => b.id === id)) SEL.delete(id); if (sel.block && !P.blocks.find(b => b.id === sel.block)) sel.block = null; if (sel.row && !row(sel.row)) sel.row = null; }
 
 // ------------------------------------------------------------------ audio engine
 const Eng = {
@@ -526,7 +534,7 @@ function drawTimeline() {
     for (const b of P.blocks.filter(x => x.row === r.id)) {
       const p = pat(b.pattern); if (!p) continue;
       const hue = HUE[family(r)] ?? 200, n = uses(p.id);
-      h += `<div class="blk ${sel.block === b.id ? "sel" : ""}" data-blk="${b.id}" style="left:${b.bar * zoom}px;width:${p.bars * zoom - 2}px;background:hsl(${hue} 45% ${n > 1 ? 34 : 28}%)"><canvas width="${p.bars * zoom}" height="${VIEW.rowh - 7}"></canvas><span>${esc(p.name)}${n > 1 ? ` ×${n}` : ""}</span></div>`;
+      h += `<div class="blk ${sel.block === b.id || SEL.has(b.id) ? "sel" : ""}" data-blk="${b.id}" style="left:${b.bar * zoom}px;width:${p.bars * zoom - 2}px;background:hsl(${hue} 45% ${n > 1 ? 34 : 28}%)"><canvas width="${p.bars * zoom}" height="${VIEW.rowh - 7}"></canvas><span>${esc(p.name)}${n > 1 ? ` ×${n}` : ""}</span></div>`;
     }
     h += `</div></div>`;
   }
@@ -593,6 +601,7 @@ $("#scroll").addEventListener("mousedown", e => {
   const blk = e.target.closest(".blk"), rl = e.target.closest("#rl");
   if (e.button === 2) return;
   if (blk) return dragBlock(e, blk);
+  if (e.target.closest("[data-lane]")) return boxSelect(e);
   if (rl && !e.target.classList.contains("sec")) {  // set the play position, or drag to mark the loop
     const r = rl.getBoundingClientRect(), x0 = e.clientX - r.left, b0 = Math.floor(x0 / zoom);
     let moved = false;
@@ -602,25 +611,57 @@ $("#scroll").addEventListener("mousedown", e => {
   }
 });
 function dragBlock(e, el) {
-  const b = P.blocks.find(x => x.id === el.dataset.blk), dup = e.ctrlKey || e.altKey;
+  const b = P.blocks.find(x => x.id === el.dataset.blk);
+  if (e.shiftKey || ((e.ctrlKey || e.metaKey) && !SEL.size && false)) {  // Shift+click: add / remove from the selection
+    if (sel.block && !SEL.size) SEL.add(sel.block);
+    if (SEL.has(b.id)) SEL.delete(b.id); else SEL.add(b.id);
+    sel.block = SEL.size ? b.id : null; sel.row = b.row; drawAll(); return;
+  }
+  if (!SEL.has(b.id)) { SEL.clear(); }  // a plain click on an unselected block selects just it
   sel.block = b.id; sel.row = b.row;
-  const x0 = e.clientX, y0 = e.clientY, startBar = b.bar; let moved = false, target = b.row, nb = startBar;
+  const group = SEL.size ? selected() : [b], dup = e.ctrlKey || e.altKey || e.metaKey;
+  const x0 = e.clientX, y0 = e.clientY; let moved = false, target = b.row, d = 0, ctrlClick = dup;
+  const els = group.map(g => document.querySelector(`.blk[data-blk="${g.id}"]`));
   const mv = ev => {
-    nb = Math.max(0, startBar + Math.round((ev.clientX - x0) / zoom));
+    d = Math.round((ev.clientX - x0) / zoom); d = Math.max(d, -Math.min(...group.map(g => g.bar)));
     const over = document.elementFromPoint(ev.clientX, ev.clientY), ln = over && over.closest("[data-lane],[data-row]");
     const rid = ln && (ln.dataset.lane || ln.dataset.row); const tr = rid && row(rid);
     if (tr && tr.kind === row(b.row).kind) target = rid;
     if (Math.abs(ev.clientX - x0) > 3 || Math.abs(ev.clientY - y0) > 3) moved = true;
-    el.style.left = nb * zoom + "px"; el.style.opacity = dup ? 0.6 : 1;
+    group.forEach((g, i) => { if (els[i]) { els[i].style.left = (g.bar + d) * zoom + "px"; els[i].style.opacity = dup ? 0.6 : 1; } });
   };
   const up = () => {
     removeEventListener("mousemove", mv); removeEventListener("mouseup", up);
-    if (!moved) { drawAll(); return; }
+    if (!moved) {
+      if (ctrlClick) { if (sel.block && !SEL.size) SEL.add(sel.block); SEL.has(b.id) && SEL.size > 1 ? SEL.delete(b.id) : SEL.add(b.id); }  // Ctrl+click: toggle
+      drawAll(); return;
+    }
     change(() => {
-      if (dup) { const c = { id: uid(), row: target, pattern: b.pattern, bar: nb }; P.blocks.push(c); sel.block = c.id; }
-      else { b.bar = nb; b.row = target; }
-      sel.row = target;
+      const one = group.length === 1;  // one block can change rows; a group keeps its rows
+      if (dup) { const made = dupGroup(group, d); if (one) made[0].row = target; }
+      else group.forEach(g => { g.bar += d; if (one) g.row = target; });
+      if (one) sel.row = target;
     });
+  };
+  addEventListener("mousemove", mv); addEventListener("mouseup", up);
+}
+// drag a box on empty space to select every block it touches
+function boxSelect(e) {
+  const tl = $("#tl"), r0 = tl.getBoundingClientRect(), x0 = e.clientX - r0.left, y0 = e.clientY - r0.top;
+  const box = document.createElement("div"); box.style.cssText = "position:absolute;border:1px dashed var(--sel);background:rgba(242,193,78,.08);z-index:9;pointer-events:none";
+  tl.appendChild(box); let moved = false;
+  const mv = ev => {
+    const x1 = ev.clientX - r0.left, y1 = ev.clientY - r0.top; if (Math.abs(x1 - x0) + Math.abs(y1 - y0) > 4) moved = true;
+    Object.assign(box.style, { left: Math.min(x0, x1) + "px", top: Math.min(y0, y1) + "px", width: Math.abs(x1 - x0) + "px", height: Math.abs(y1 - y0) + "px" });
+  };
+  const up = ev => {
+    removeEventListener("mousemove", mv); removeEventListener("mouseup", up); box.remove();
+    if (!moved) { if (!e.shiftKey) { SEL.clear(); drawTimeline(); } return; }
+    const R = { l: Math.min(e.clientX, ev.clientX), r: Math.max(e.clientX, ev.clientX), t: Math.min(e.clientY, ev.clientY), b: Math.max(e.clientY, ev.clientY) };
+    if (!e.shiftKey) SEL.clear();
+    for (const el of tl.querySelectorAll(".blk")) { const q = el.getBoundingClientRect(); if (q.right > R.l && q.left < R.r && q.bottom > R.t && q.top < R.b) SEL.add(el.dataset.blk); }
+    const first = P.blocks.find(x => SEL.has(x.id)); sel.block = first ? first.id : null; if (first) sel.row = first.row;
+    drawAll(); if (SEL.size > 1) toast(`${SEL.size} blocks selected: Ctrl+D duplicates them, drag moves them, Ctrl+drag copies them.`);
   };
   addEventListener("mousemove", mv); addEventListener("mouseup", up);
 }
@@ -671,7 +712,15 @@ $("#scroll").addEventListener("input", e => { const t = e.target; if (t.dataset.
 $("#scroll").addEventListener("dblclick", e => { const n = e.target.closest('[data-act="rename"]'); if (!n) return; const r = row(n.closest("[data-row]").dataset.row), v = prompt("Row name:", r.name); if (v) change(() => r.name = v); });
 $("#scroll").addEventListener("contextmenu", e => {
   const blk = e.target.closest(".blk"); if (!blk) return; e.preventDefault();
-  const b = P.blocks.find(x => x.id === blk.dataset.blk), p = pat(b.pattern); sel.block = b.id; sel.row = b.row; drawAll();
+  const b = P.blocks.find(x => x.id === blk.dataset.blk), p = pat(b.pattern);
+  if (SEL.size > 1 && SEL.has(b.id)) {
+    const g = selected(), [a, z] = span(g);
+    return menu(e, [[`Duplicate these ${g.length} after them`, () => change(() => dupGroup(g, z - a))],
+      [`Make these ${g.length} unique`, () => change(() => g.forEach(x => { const q = pat(x.pattern); if (uses(q.id) > 1) { const c = JSON.parse(JSON.stringify(q)); c.id = uid(); c.name = q.name + " (own)"; P.patterns.push(c); x.pattern = c.id; } }))],
+      ["Loop these bars", () => { Eng.loop = { on: true, a: a * 4, b: z * 4 }; $("#loopBtn").classList.add("on"); drawTimeline(); }],
+      [`Delete these ${g.length}`, () => change(() => { const ids = new Set(g.map(x => x.id)); P.blocks = P.blocks.filter(x => !ids.has(x.id)); P.patterns = P.patterns.filter(q => uses(q.id)); SEL.clear(); sel.block = null; })]]);
+  }
+  SEL.clear(); sel.block = b.id; sel.row = b.row; drawAll();
   menu(e, [["Duplicate after it", () => change(() => { const c = { id: uid(), row: b.row, pattern: b.pattern, bar: b.bar + p.bars }; P.blocks.push(c); sel.block = c.id; })],
     ["Make this copy unique", () => makeUnique(b)], ["Rename", () => { const v = prompt("Block name:", p.name); if (v) change(() => p.name = v); }],
     ["Loop this block", () => { Eng.loop = { on: true, a: b.bar * 4, b: (b.bar + p.bars) * 4 }; $("#loopBtn").classList.add("on"); drawTimeline(); }],
@@ -927,8 +976,12 @@ addEventListener("keydown", e => {
   else if (e.key === "m" || e.key === "M") $("#metBtn").click();
   else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") { e.preventDefault(); e.shiftKey ? redo() : undo(); }
   else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") { e.preventDefault(); redo(); }
-  else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "d") { e.preventDefault(); const b = P.blocks.find(x => x.id === sel.block); if (b) change(() => { const c = { id: uid(), row: b.row, pattern: b.pattern, bar: b.bar + pat(b.pattern).bars }; P.blocks.push(c); sel.block = c.id; }); }
-  else if (e.key === "Delete" || e.key === "Backspace") { const b = P.blocks.find(x => x.id === sel.block); if (b) delBlock(b); }
+  else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "d") { e.preventDefault(); const g = selected(); if (g.length) { const [a, z] = span(g); change(() => dupGroup(g, z - a)); } }
+  else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "c") { const g = selected(); if (g.length) { const a = span(g)[0]; CLIP = g.map(b => ({ row: b.row, pattern: b.pattern, dbar: b.bar - a })); toast(`${g.length} block${g.length > 1 ? "s" : ""} copied: Ctrl+V pastes at the playhead.`); } }
+  else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "v") { if (CLIP && CLIP.length) { const at = Math.floor(Eng.beatNow() / 4); change(() => { const made = CLIP.filter(c => row(c.row) && pat(c.pattern)).map(c => ({ id: uid(), row: c.row, pattern: c.pattern, bar: at + c.dbar })); P.blocks.push(...made); SEL.clear(); made.forEach(m => SEL.add(m.id)); sel.block = made[0] ? made[0].id : null; }); } }
+  else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a") { e.preventDefault(); SEL.clear(); P.blocks.forEach(b => SEL.add(b.id)); sel.block = P.blocks[0] ? P.blocks[0].id : null; drawAll(); }
+  else if (e.key === "Escape") { SEL.clear(); drawTimeline(); }
+  else if (e.key === "Delete" || e.key === "Backspace") { const g = selected(); if (g.length) change(() => { const ids = new Set(g.map(b => b.id)); P.blocks = P.blocks.filter(b => !ids.has(b.id)); P.patterns = P.patterns.filter(p => uses(p.id)); SEL.clear(); sel.block = null; }); }
 });
 (function split() {  // drag the bar between the blocks and the editor
   $("#split").addEventListener("mousedown", e => { const y0 = e.clientY, h0 = $("#ed").offsetHeight; const mv = ev => { VIEW.edh = Math.max(90, Math.min(innerHeight - 140, h0 - (ev.clientY - y0))); applyView(); }; const up = () => { removeEventListener("mousemove", mv); removeEventListener("mouseup", up); applyView(true); drawEditor(); }; addEventListener("mousemove", mv); addEventListener("mouseup", up); });
@@ -1036,6 +1089,7 @@ function help() {
     <li><b>+ Drum</b> adds one drum (kick, snare, hi-hat…): one row each, so you record each drum on its own. <b>+ Instrument</b> adds a melody, bass, horns… row; pick its sound.</li>
     <li>Drag on the bar numbers to mark a few bars (that's the loop). Press a row's <b>●</b>, then <b>Record</b> (R). One bar of clicks, then the loop plays round and round: do your part each time; every time round is a take. Press Record again to stop.</li>
     <li>Your part appears as a <b>block</b>. Click it to edit it below: drums on a step grid, notes on a piano roll. <b>Tidy</b> moves your timing toward the beat. <b>Take</b> picks another time round.</li>
+    <li>Select several blocks: <b>Shift+click</b> or <b>Ctrl+click</b> them, or <b>drag a box</b> on empty space (Ctrl+A: all, Esc: none). Then <b>Ctrl+D</b> duplicates them after themselves, drag moves them, Ctrl+drag copies them, <b>Ctrl+C / Ctrl+V</b> pastes them at the playhead, Delete removes them.</li>
     <li>Build the song: <b>drag</b> a block to move it, <b>Ctrl+drag</b> to copy it (copies stay linked: fix one, all change), right-click for <b>Make unique</b>, delete, loop. A short block laid over a longer one plays instead of it there: that's how you add <b>fills</b> and transitions.</li>
     <li>Everything plays live: edit while it loops. <b>Space</b> play/stop, <b>R</b> record, <b>L</b> loop, <b>M</b> click, <b>Ctrl+Z</b> undo, <b>Ctrl+D</b> duplicate, <b>Delete</b>.</li>
     <li>Done: <b>Export ▾</b> → MIDI for FL Studio, or a WAV of your parts. Songs save by themselves.</li></ol>
