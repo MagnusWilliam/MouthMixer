@@ -29,7 +29,9 @@ SR = 44100
 
 # drum sounds: a kit and the General MIDI note it plays; a drum layer is one of these
 KITS = {"kit:ptt": "Live kit (Pull the Trigger)", "kit:cyn": "Night kit (Color Your Night)", "kit:unruly": "Punchy kit",
-        "kit:muldjord": "Room kit"}
+        "kit:muldjord": "Room kit", "kit:break": "Breakbeat kit (tight steel snare)", "kit:band": "Band kit (warm maple snare)",
+        "kit:disco": "Disco kit (deep birch snare)", "kit:chip": "8-bit kit (retro game)",
+        "edrum:808": "808 (electronic, deep boom)", "edrum:house": "House (909-style, punchy)", "edrum:lofi": "Lo-fi (dusty electronic)"}
 DRUMS = {36: "Kick", 38: "Snare", 40: "Rimshot", 39: "Clap", 37: "Side stick", 42: "Hi-hat", 46: "Open hi-hat",
          51: "Ride", 49: "Crash", 50: "Tom high", 47: "Tom mid", 45: "Tom low"}
 # instruments: key -> (name, family, low, high)
@@ -73,7 +75,76 @@ def _wav(x: np.ndarray, sr: int) -> bytes:
     return b.getvalue()
 
 
+def electronic_drum(style: str, note: int, vel: int, sr: int = SR) -> np.ndarray:
+    """Synthesized drum machines (no samples): '808' long sine booms and soft noise, 'house' a punchy 909-style kit
+    with a clicky kick and metallic hats, 'lofi' the 808 darker and grainier. One hit, stereo."""
+    from scipy.signal import butter, sosfilt
+
+    rng = np.random.default_rng(note * 7 + vel)
+    hp = lambda x, f: sosfilt(butter(2, f, "highpass", fs=sr, output="sos"), x)
+    lp = lambda x, f: sosfilt(butter(2, f, "lowpass", fs=sr, output="sos"), x)
+    bp = lambda x, lo, hi: sosfilt(butter(2, [lo, hi], "bandpass", fs=sr, output="sos"), x)
+    T = lambda d: np.arange(int(d * sr)) / sr
+    noise = lambda n: rng.uniform(-1, 1, n)
+
+    def sweep(t, f0, f1, k):  # a sine falling from f1 to f0
+        f = f0 + (f1 - f0) * np.exp(-t * k)
+        return np.sin(2 * np.pi * np.cumsum(f) / sr)
+
+    def metal(t):  # six detuned square waves: the classic drum-machine cymbal
+        return sum(np.sign(np.sin(2 * np.pi * f * t)) for f in (205.3, 304.4, 369.6, 522.7, 540.0, 800.0)) / 6
+
+    house = style == "house"
+    if note in (35, 36):  # kick
+        if house:
+            t = T(0.45); y = np.tanh(2.2 * sweep(t, 52, 230, 38) * np.exp(-t * 8)) + 0.35 * hp(noise(len(t)), 2000) * np.exp(-t * 300)
+        else:
+            t = T(1.1); y = sweep(t, 47, 140, 22) * np.exp(-t * 3.2) + 0.08 * noise(len(t)) * np.exp(-t * 400)
+    elif note in (38,):  # snare
+        t = T(0.35)
+        tone = (np.sin(2 * np.pi * 185 * t) + 0.6 * np.sin(2 * np.pi * 330 * t)) * np.exp(-t * (28 if house else 20))
+        y = (0.5 if house else 0.6) * tone + (0.9 if house else 0.6) * hp(noise(len(t)), 1800) * np.exp(-t * (16 if house else 18))
+    elif note in (37, 40):  # side stick / rimshot
+        t = T(0.12); y = np.sin(2 * np.pi * 1700 * t) * np.exp(-t * 90) + 0.4 * bp(noise(len(t)), 2000, 6000) * np.exp(-t * 120)
+    elif note == 39:  # clap: three quick bursts, then a short tail
+        t = T(0.4); env = sum(np.exp(-np.clip(t - d, 0, None) * 180) * (t >= d) for d in (0, 0.011, 0.022)) * 0.6 + np.exp(-t * 11) * (t >= 0.03)
+        y = bp(noise(len(t)), 900, 2600) * env
+    elif note in (42, 44):  # closed hat
+        t = T(0.12); y = hp(metal(t) if house else noise(len(t)), 7000) * np.exp(-t * (55 if house else 45))
+    elif note == 46:  # open hat
+        t = T(0.6); y = hp(metal(t) if house else noise(len(t)), 6500) * np.exp(-t * 7)
+    elif note == 51:  # ride
+        t = T(1.2); y = hp(0.7 * metal(t) + 0.3 * noise(len(t)), 3500) * np.exp(-t * 3)
+    elif note == 49:  # crash
+        t = T(1.8); y = hp(noise(len(t)) + 0.4 * metal(t), 3000) * np.exp(-t * 2.3)
+    else:  # toms: a falling sine
+        f0 = {50: 200, 48: 170, 47: 145, 45: 115, 43: 95, 41: 80}.get(note, 130)
+        t = T(0.6); y = sweep(t, f0, f0 * 1.7, 12) * np.exp(-t * 6.5)
+    if style == "lofi":  # darker, grainy, a little saturated
+        y = lp(np.tanh(1.6 * y), 5500)
+        y = np.round(y * 64) / 64 + 0.004 * noise(len(y))
+    y = y / (np.abs(y).max() + 1e-9) * (0.25 + 0.75 * vel / 127)
+    fade = min(len(y), int(0.004 * sr))
+    y[-fade:] *= np.linspace(1, 0, fade)
+    return np.stack([y, y]).astype(np.float32)
+
+
+def persona_kits() -> dict:
+    """Kits matched to the references (tools/persona_kits.py): {"pkit:<slug>": {"name", "map": {note: kit}}}."""
+    p = root() / "persona_kits.json"
+    if not p.exists():
+        return {}
+    fix = lambda t: t.replace("I Ll ", "I'll ").replace("It S ", "It's ").replace("Moon S ", "Moon's ").replace(" P3R", " (P3R)")
+    return {f"pkit:{slug}": {"name": fix(k["title"]) + (" (rough match)" if k.get("rough") else ""), "map": k["map"]}
+            for slug, k in json.loads(p.read_text()).items()}
+
+
 def render_sample(sound: str, pitch: int, vel: int) -> Path:
+    if sound.startswith("pkit:"):  # a matched kit: each drum comes from the kit whose sound was closest
+        k = persona_kits().get(sound)
+        if not k:
+            raise HTTPException(404, "unknown kit")
+        return render_sample(k["map"].get(str(pitch), k["map"].get("38", "kit:ptt")), pitch, vel)
     """One note (or drum hit) as a WAV, rendered once and kept."""
     tag = re.sub(r"[^A-Za-z0-9]", "_", f"{sound}_{pitch}_{vel}")
     out = root() / "samples" / f"{tag}.wav"
@@ -87,7 +158,9 @@ def render_sample(sound: str, pitch: int, vel: int) -> Path:
         if out.exists():
             return out
         rng = np.random.default_rng(pitch * 131 + vel)
-        if sound.startswith("kit:"):
+        if sound.startswith("edrum:"):
+            y = electronic_drum(sound.split(":", 1)[1], pitch, vel)
+        elif sound.startswith("kit:"):
             y = I.render(sound, [(0.0, 0.2, pitch, vel)], 1.6, rng)
         else:
             y = I.render(K.register(sound), [(0.0, 2.6, pitch, vel)], 3.4, rng)  # long enough to hold most notes
@@ -401,13 +474,14 @@ def add_routes(app: FastAPI) -> None:
 
     @app.get("/api/blocks/sounds")
     def sounds():
-        return {"kits": [{"id": k, "name": v} for k, v in KITS.items()],
+        return {"kits": [{"id": k, "name": v, "group": "Electronic" if k.startswith("edrum:") else "Kits"} for k, v in KITS.items()]
+                + [{"id": k, "name": v["name"], "group": "Persona (matched to each song's drums)"} for k, v in persona_kits().items()],
                 "drums": [{"note": k, "name": v} for k, v in DRUMS.items()],
                 "instruments": [{"id": k, "name": v[0], "family": v[1], "low": v[2], "high": v[3]} for k, v in INSTRUMENTS.items()]}
 
     @app.get("/api/blocks/sample")
     def sample(sound: str, pitch: int, vel: int = 100):
-        if not (sound in KITS or sound in INSTRUMENTS):
+        if not (sound in KITS or sound in INSTRUMENTS or sound.startswith("pkit:")):
             raise HTTPException(404, "unknown sound")
         return FileResponse(render_sample(sound, int(pitch), int(np.clip(vel, 1, 127))), media_type="audio/wav",
                             headers={"Cache-Control": "max-age=31536000"})
