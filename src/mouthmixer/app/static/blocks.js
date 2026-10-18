@@ -302,7 +302,7 @@ function drawTimeline() {
   h += `</div></div>`;
   const ref = refOf();
   if (P.ref) {
-    h += `<div class="row grp"><div class="hd"><b style="color:var(--ref)">Original: ${esc(ref ? ref.title : P.ref.slug)}</b><span style="flex:1"></span><button data-act="refmore" title="Separate drums, horns, strings…">${P.ref.showAll ? "Fewer parts" : "More parts"}</button><button data-act="refset" title="Line it up">Align</button></div><div class="lane" style="width:${W}px"></div></div>`;
+    h += `<div class="row grp"><div class="hd"><b style="color:var(--ref)">Original: ${esc(ref ? ref.title : P.ref.slug)}</b><span style="flex:1"></span><button data-act="refquick" title="Switch groups of the original's parts at once">Quick ▾</button><button data-act="refmore" title="Separate drums, horns, strings…">${P.ref.showAll ? "Fewer parts" : "More parts"}</button><button data-act="refset" title="Line it up">Align</button></div><div class="lane" style="width:${W}px"></div></div>`;
     if (ref) for (const st of ref.stems) {
       const o = P.ref.stems[st.id] || {};
       if (!P.ref.showAll && !st.id.startsWith("sw/") && !o.on) continue;
@@ -312,7 +312,7 @@ function drawTimeline() {
         <div class="lane" style="width:${W}px">${o.on ? `<div class="refwave" style="left:0;width:${W}px"></div>` : ""}</div></div>`;
     }
   }
-  h += `<div class="row grp"><div class="hd"><b>Your parts</b><span style="flex:1"></span><button data-act="adddrum">+ Drum</button><button data-act="addinst">+ Instrument</button></div><div class="lane" style="width:${W}px"></div></div>`;
+  h += `<div class="row grp"><div class="hd"><b>Your parts</b><span style="flex:1"></span><button data-act="myquick" title="Mute / unmute groups of your parts at once">Quick ▾</button><button data-act="adddrum">+ Drum</button><button data-act="addinst">+ Instrument</button></div><div class="lane" style="width:${W}px"></div></div>`;
   for (const r of P.rows) {
     const opts = r.kind === "drum"
       ? `<select data-act="drum">${S.drums.map(d => `<option value="${d.note}" ${d.note === r.drum ? "selected" : ""}>${esc(d.name)}</option>`).join("")}</select><select data-act="kit">${S.kits.map(k => `<option value="${k.id}" ${k.id === r.sound ? "selected" : ""}>${esc(k.name.split(" (")[0])}</option>`).join("")}</select>`
@@ -405,6 +405,8 @@ $("#scroll").addEventListener("click", e => {
   if (act === "adddrum") return addRow("drum");
   if (act === "addinst") return addRow("pitch");
   if (act === "refset") return alignDialog();
+  if (act === "refquick") return refQuick(e);
+  if (act === "myquick") return myQuick(e);
   if (act === "refmore") { P.ref.showAll = !P.ref.showAll; drawTimeline(); save(); return; }
   if (refEl && act === "refon") {
     const id = refEl.dataset.ref; change(() => { const o = P.ref.stems[id] = P.ref.stems[id] || {}; o.on = !o.on; });
@@ -439,6 +441,36 @@ $("#scroll").addEventListener("contextmenu", e => {
     ["Loop this block", () => { Eng.loop = { on: true, a: b.bar * 4, b: (b.bar + p.bars) * 4 }; $("#loopBtn").classList.add("on"); drawTimeline(); }],
     ["Delete", () => delBlock(b)]]);
 });
+// ------------------------------------------------------------------ quick toggles for groups of parts
+function refKind(st) {  // drums / bass / vocals / melodic, from the part's name
+  const n = (st.id + " " + st.name).toLowerCase();
+  if (st.id === "sw/drums" || st.id.startsWith("drums/") || /drum|kick|snare|hh|hi-hat|cymbal|ride|crash|tom|percussion/.test(n)) return "drums";
+  if (/vocal|voice|choir/.test(n)) return "vocals";
+  if (/bass/.test(n)) return "bass";
+  return "melodic";
+}
+function myKind(r) { if (r.kind === "drum") return "drums"; const f = family(r); return f === "bass" ? "bass" : f === "voice" ? "vocals" : "melodic"; }
+const GROUPS = [["All on", () => true], ["All off", () => false], ["Drums only", k => k === "drums"], ["No drums", k => k !== "drums"],
+  ["Melodic only (no drums, no vocals)", k => k === "melodic"], ["Drums + bass", k => k === "drums" || k === "bass"], ["Vocals only", k => k === "vocals"]];
+function refQuick(e) {
+  const ref = refOf(); if (!ref) return;
+  menu(e, GROUPS.map(([label, on]) => [label, () => {
+    change(() => {
+      for (const st of ref.stems) {
+        const o = P.ref.stems[st.id] = P.ref.stems[st.id] || { vol: 0.8 }, k = refKind(st);
+        // the full drum part and its separate pieces would double up: "drums" uses the full part unless pieces are shown
+        o.on = !!on(k) && !(k === "drums" && (P.ref.showAll ? st.id === "sw/drums" : st.id.startsWith("drums/")));
+        if (st.id.startsWith("mega/")) o.on = false;  // the main parts already contain these (switch them on by hand)
+      }
+    });
+    Eng.init().then(() => Promise.all(Object.entries(P.ref.stems).filter(([, o]) => o.on).map(([id]) => Eng.loadRefStem(id))))
+      .then(() => { if (Eng.playing) Eng.play(Math.floor(Eng.beatNow())); });
+  }]));
+}
+function myQuick(e) {
+  menu(e, GROUPS.filter(g => g[0] !== "Vocals only" || P.rows.some(r => myKind(r) === "vocals")).map(([label, on]) => [label.replace("All off", "Mute all"),
+    () => change(() => { for (const r of P.rows) { r.solo = false; r.mute = !on(myKind(r)); } })]));
+}
 function makeUnique(b) { const p = pat(b.pattern); if (uses(p.id) < 2) return toast("This block isn't shared: it's already unique."); change(() => { const c = JSON.parse(JSON.stringify(p)); c.id = uid(); c.name = p.name + " (own)"; P.patterns.push(c); b.pattern = c.id; }); }
 function delBlock(b) { change(() => { P.blocks = P.blocks.filter(x => x !== b); if (!uses(b.pattern)) P.patterns = P.patterns.filter(p => p.id !== b.pattern); sel.block = null; }); }
 function menu(e, items) {
