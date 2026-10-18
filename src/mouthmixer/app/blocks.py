@@ -53,7 +53,7 @@ _lock = threading.Lock()
 
 def root() -> Path:
     p = config.home() / "blocks"
-    for d in ("projects", "samples", "refs", "audio"):
+    for d in ("projects", "samples", "refs", "audio", "backups"):
         (p / d).mkdir(parents=True, exist_ok=True)
     return p
 
@@ -102,6 +102,22 @@ def render_sample(sound: str, pitch: int, vel: int) -> Path:
         tmp.write_bytes(_wav(y, SR))
         tmp.replace(out)  # never a half-written file for the page to read
     return out
+
+
+def backup(p: Path, every_s: int = 180, keep: int = 40) -> None:
+    """Before a save replaces a song: copy it aside if the newest backup is a few minutes old (so the backups span the
+    session, not the last few seconds), keeping the newest `keep`."""
+    import shutil
+    import time
+
+    d = root() / "backups" / p.stem
+    d.mkdir(parents=True, exist_ok=True)
+    have = sorted(d.glob("*.json"))
+    if have and time.time() - have[-1].stat().st_mtime < every_s:
+        return
+    shutil.copy2(p, d / (time.strftime("%Y%m%d-%H%M%S") + ".json"))
+    for old in sorted(d.glob("*.json"))[:-keep]:
+        old.unlink()
 
 
 def references() -> list[dict]:
@@ -430,10 +446,24 @@ def add_routes(app: FastAPI) -> None:
     @app.post("/api/blocks/projects/{name}")
     def save(name: str, body: dict = Body(...)):
         p = root() / "projects" / f"{_safe(name)}.json"
+        if p.exists():
+            backup(p)
         tmp = p.with_suffix(".tmp")
         tmp.write_text(json.dumps(body), encoding="utf-8")
         tmp.replace(p)
         return {"ok": True}
+
+    @app.get("/api/blocks/backups/{name}")
+    def backups(name: str):
+        d = root() / "backups" / _safe(name)
+        return {"backups": [{"file": p.name, "saved": p.stat().st_mtime} for p in sorted(d.glob("*.json"), reverse=True)] if d.exists() else []}
+
+    @app.get("/api/blocks/backups/{name}/{file}")
+    def backup_get(name: str, file: str):
+        p = root() / "backups" / _safe(name) / re.sub(r"[^0-9-]", "", file.replace(".json", "")).__add__(".json")
+        if not p.exists():
+            raise HTTPException(404, "no such backup")
+        return json.loads(p.read_text(encoding="utf-8"))
 
     @app.post("/api/blocks/transcribe")
     async def do_transcribe(request: Request, mode: str = "drum", sr: int = 44100):

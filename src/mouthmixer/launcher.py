@@ -183,10 +183,10 @@ def _wait_with_splash(port: int, seconds: float = 120) -> bool:
         return False
 
 
-def open_app(port: int) -> None:
+def open_app(port: int, page: str = "/") -> None:
     # A new address per code version: the window can't show a page it cached before an update.
     v = app_version(port) or str(int(time.time()))
-    _open_window(f"http://127.0.0.1:{port}/?v={v}")
+    _open_window(f"http://127.0.0.1:{port}{page}?v={v}")
 
 
 def _open_window(url: str) -> None:
@@ -197,7 +197,7 @@ def _open_window(url: str) -> None:
         webbrowser.open(url)
 
 
-def launch() -> None:
+def launch(page: str = "/") -> None:
     from .runtime import setup
 
     log = setup("launcher")
@@ -211,4 +211,4 @@ def launch() -> None:
             log.error("the app didn't answer on port %s", settings.port)
             _open_window(_error_page(settings.port))
             return
-    open_app(settings.port)
+    open_app(settings.port, page)

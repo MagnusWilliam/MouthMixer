@@ -72,6 +72,8 @@ $Desktop = [Environment]::GetFolderPath("Desktop")
 $StartMenu = Join-Path ([Environment]::GetFolderPath("Programs")) "MouthMixer.lnk"
 New-Shortcut (Join-Path $Desktop "MouthMixer.lnk") "-m mouthmixer launch"
 New-Shortcut $StartMenu "-m mouthmixer launch"
+New-Shortcut (Join-Path $Desktop "MouthMixer Blocks.lnk") "-m mouthmixer launch --blocks"
+New-Shortcut (Join-Path ([Environment]::GetFolderPath("Programs")) "MouthMixer Blocks.lnk") "-m mouthmixer launch --blocks"
 Write-Host "Shortcuts created on the desktop and in the Start menu."
 
 $Startup = Join-Path ([Environment]::GetFolderPath("Startup")) "MouthMixer listener.lnk"

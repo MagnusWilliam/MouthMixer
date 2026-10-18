@@ -76,7 +76,8 @@ def _demo() -> int:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="mouthmixer")
     sub = ap.add_subparsers(dest="cmd")
-    sub.add_parser("launch")
+    lp0 = sub.add_parser("launch")
+    lp0.add_argument("--blocks", action="store_true", help="open straight into the Blocks studio")
     sub.add_parser("stop", help="quit a running MouthMixer (setup does this before updating)")
     lp = sub.add_parser("listen")
     lp.add_argument("--no-tray", action="store_true")
@@ -100,7 +101,7 @@ def main(argv: list[str] | None = None) -> int:
     if a.cmd in (None, "launch"):
         from .launcher import launch
 
-        launch()
+        launch("/blocks" if getattr(a, "blocks", False) else "/")
     elif a.cmd == "stop":
         from . import config
         from .launcher import stop_old

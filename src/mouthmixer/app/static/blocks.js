@@ -90,14 +90,24 @@ async function loadContents() {  // what the reference's main parts probably hol
   if (!P || !P.ref || loadContents.slug === P.ref.slug) return; loadContents.slug = P.ref.slug; CONTENTS = {};
   try { CONTENTS = (await (await api(`/api/blocks/ref/${P.ref.slug}/contents`)).json()).contents; drawTimeline(); } catch (e) {}
 }
-let saveT = null;
+let saveT = null, dirty = false;
+function keepLocal() {  // a copy in this window after every change: survives MouthMixer closing or crashing
+  try { localStorage.setItem("blocks-local-" + P.name, JSON.stringify(P)); } catch (e) {}
+}
 function save() {
-  $("#saved").textContent = "saving…"; clearTimeout(saveT);
-  saveT = setTimeout(async () => {
-    try { await api(`/api/blocks/projects/${encodeURIComponent(P.name)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(P) }); $("#saved").textContent = "saved"; }
-    catch (e) { $("#saved").textContent = "not saved: " + e.message; }
+  P.savedAt = Date.now(); keepLocal(); dirty = true;
+  $("#saved").textContent = "saving…"; $("#saved").style.color = ""; clearTimeout(saveT);
+  saveT = setTimeout(async function trySave() {
+    try {
+      await api(`/api/blocks/projects/${encodeURIComponent(P.name)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(P) });
+      dirty = false; $("#saved").textContent = "saved"; $("#saved").style.color = "";
+    } catch (e) {
+      $("#saved").textContent = "NOT SAVED to disk (MouthMixer not answering): your work is kept in this window, retrying…"; $("#saved").style.color = "var(--rec)";
+      saveT = setTimeout(trySave, 5000);
+    }
   }, 900);
 }
+addEventListener("beforeunload", e => { if (dirty || Rec.pending.length) { e.preventDefault(); e.returnValue = ""; } });
 function undo() { if (!hist.undo.length) return; hist.redo.push(JSON.stringify(P)); P = JSON.parse(hist.undo.pop()); fixSel(); after(); }
 function redo() { if (!hist.redo.length) return; hist.undo.push(JSON.stringify(P)); P = JSON.parse(hist.redo.pop()); fixSel(); after(); }
 function fixSel() { if (sel.block && !P.blocks.find(b => b.id === sel.block)) sel.block = null; if (sel.row && !row(sel.row)) sel.row = null; }
@@ -279,7 +289,26 @@ function expanded(r) {  // [block start bar, from bar, to bar, pattern] per bar 
 
 // ------------------------------------------------------------------ recording
 const Rec = {
-  stream: null, node: null, chunks: [], latencyMs: null,
+  stream: null, node: null, chunks: [], latencyMs: null, pending: [],
+  async upload(t, sr) {  // a vocal take to disk; if MouthMixer isn't answering it stays in the page (and plays) and goes later
+    try { return (await (await api(`/api/blocks/audio?sr=${sr}`, { method: "POST", body: t.buffer })).json()).id; }
+    catch (e) {
+      const id = "local-" + uid(), b = Eng.ctx.createBuffer(1, t.length, sr); b.copyToChannel(t, 0); Eng.abuf[id] = b;
+      this.pending.push({ id, t, sr }); setTimeout(() => this.retry(), 5000);
+      toast("Couldn't save the vocal to disk yet: it's kept here and will be saved when MouthMixer answers.", 5000);
+      return id;
+    }
+  },
+  async retry() {
+    for (const q of this.pending.slice()) {
+      try {
+        const id = (await (await api(`/api/blocks/audio?sr=${q.sr}`, { method: "POST", body: q.t.buffer })).json()).id;
+        Eng.abuf[id] = Eng.abuf[q.id];
+        for (const p of P.patterns) if (p.takes) p.takes = p.takes.map(x => x === q.id ? id : x);
+        this.pending = this.pending.filter(x => x !== q); after();
+      } catch (e) { setTimeout(() => this.retry(), 5000); return; }
+    }
+  },
   async arm() {
     if (this.stream) return;
     this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
@@ -321,7 +350,7 @@ const Rec = {
     if (!takes.length) return toast("Nothing recorded. Is the mic on? (watch the green level bar)");
     toast("Saving your vocal…", 6000);
     const ids = [];
-    for (const t of takes) ids.push((await (await api(`/api/blocks/audio?sr=${sr}`, { method: "POST", body: t.buffer })).json()).id);
+    for (const t of takes) ids.push(await this.upload(t, sr));
     const bars = L ? Math.max(1, Math.round(spanB / 4)) : Math.max(1, Math.ceil(takes[0].length / sr / bar()));
     const startBar = Math.floor((L ? Eng.loop.a : this.from) / 4);
     change(() => {
@@ -797,7 +826,20 @@ $("#zoomOut").onclick = () => { zoom = Math.max(12, zoom / 1.3); drawTimeline();
 $("#syncBtn").onclick = () => syncTest().catch(e => toast(e.message));
 $("#helpBtn").onclick = help;
 $("#fileBtn").onclick = e => menu(e, [["New song…", newDialog], ["Open…", openDialog], ["Import MIDI into this song…", () => $("#midiFile").click()],
-  ["Song settings (tempo, key)…", settingsDialog]]);
+  ["Song settings (tempo, key)…", settingsDialog], ["Restore a backup…", restoreDialog]]);
+async function restoreDialog() {
+  const bs = (await (await api(`/api/blocks/backups/${encodeURIComponent(P.name)}`)).json()).backups;
+  let local = null; try { local = JSON.parse(localStorage.getItem("blocks-local-" + P.name) || "null"); } catch (e) {}
+  const opts = (local ? [`<option value="local">Kept in this window: ${new Date(local.savedAt || 0).toLocaleString()}</option>`] : [])
+    .concat(bs.map(b => `<option value="${esc(b.file)}">${new Date(b.saved * 1000).toLocaleString()}</option>`));
+  dlg(`<h2>Restore a backup</h2><p>A backup is kept every few minutes while you work (the last 40). Restoring keeps your current version
+    one Ctrl+Z away.</p>${opts.length ? `<select id="bkSel" size="10" style="width:100%">${opts.join("")}</select>` : "<p>No backups yet: they start after a few minutes of work.</p>"}`,
+    opts.length ? async () => {
+      const v = $("#bkSel").value; if (!v) return false;
+      const data = v === "local" ? local : await (await api(`/api/blocks/backups/${encodeURIComponent(P.name)}/${v}`)).json();
+      const name = P.name; change(() => { P = Object.assign(data, { name }); fixSel(); }); toast("Backup restored. Ctrl+Z takes you back.");
+    } : null);
+}
 $("#viewBtn").onclick = e => menu(e, [
   ["Text: larger", () => { VIEW.fs = Math.min(20, VIEW.fs + 1); applyView(true); drawAll(); }], ["Text: smaller", () => { VIEW.fs = Math.max(10, VIEW.fs - 1); applyView(true); drawAll(); }],
   ["Rows: taller", () => { VIEW.rowh = Math.min(64, VIEW.rowh + 4); applyView(true); drawAll(); }], ["Rows: shorter", () => { VIEW.rowh = Math.max(26, VIEW.rowh - 4); applyView(true); drawAll(); }],
@@ -847,6 +889,10 @@ async function openDialog() {
 }
 async function openProject(n) {
   P = await (await api(`/api/blocks/projects/${encodeURIComponent(n)}`)).json(); P.name = n;
+  try {  // newer work kept in this window than on disk (MouthMixer closed before it saved): offer it back
+    const l = JSON.parse(localStorage.getItem("blocks-local-" + n) || "null");
+    if (l && (l.savedAt || 0) > (P.savedAt || 0) + 1500 && confirm(`"${n}" has newer changes kept in this window (from ${new Date(l.savedAt).toLocaleString()}) than the saved song. Restore them?`)) { P = l; P.name = n; setTimeout(save, 50); }
+  } catch (e) {}
   hist.undo = []; hist.redo = []; sel = { block: null, row: null }; localStorage.setItem("blocks-last", n);
   await Eng.init(); Eng.rebuild(); drawAll(); loadContents(); $("#saved").textContent = "opened";
 }
