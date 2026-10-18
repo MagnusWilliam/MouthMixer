@@ -12,7 +12,7 @@ button.rec.on,#recBtn.on{background:var(--rec);border-color:var(--rec);color:#ff
 #top .sep{width:1px;height:22px;background:var(--line);margin:0 4px}#pos{font-family:ui-monospace,Consolas,monospace;min-width:74px;text-align:center}
 #name{font-weight:600;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #scroll{overflow:auto;position:relative}#tl{position:relative}
-.row{display:flex;height:var(--rowh);border-bottom:1px solid var(--line)}.row.grp{height:24px;background:#1a1b20}
+.row{display:flex;height:var(--rowh);border-bottom:1px solid var(--line)}.row.grp{height:auto;min-height:30px;background:#1a1b20}.row.grp .hd{flex-wrap:wrap;padding:4px 6px;row-gap:4px;align-content:center}.row.grp .hd b{flex:1 1 100%;white-space:normal;line-height:1.25}.hd button{white-space:nowrap}
 .hd{position:sticky;left:0;z-index:5;width:var(--hdw);min-width:var(--hdw);overflow:hidden;background:var(--panel);border-right:1px solid var(--line);display:flex;align-items:center;gap:4px;padding:0 6px}
 .hd .nm{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;cursor:text}.hd button{padding:1px 6px;font-size:.85em}.hd select{font-size:.85em;padding:1px 2px;min-width:0;flex:0 1 auto}.hd .nm{min-width:40px}.nm small{display:block;font-size:.78em;color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.15}
 .row.selrow .hd{background:#2a2d36}.lane{position:relative;flex:none}

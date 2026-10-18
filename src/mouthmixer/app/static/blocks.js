@@ -315,7 +315,7 @@ function drawTimeline() {
   h += `</div></div>`;
   const ref = refOf();
   if (P.ref) {
-    h += `<div class="row grp"><div class="hd"><b style="color:var(--ref)">Original: ${esc(ref ? ref.title : P.ref.slug)}</b><span style="flex:1"></span><button data-act="refquick" title="Switch groups of the original's parts at once">Quick ▾</button><button data-act="refmore" title="Separate drums, horns, strings…">${P.ref.showAll ? "Fewer parts" : "More parts"}</button><button data-act="refset" title="Line it up">Align</button></div><div class="lane" style="width:${W}px"></div></div>`;
+    h += `<div class="row grp"><div class="hd"><b style="color:var(--ref)">Original: ${esc(ref ? ref.title : P.ref.slug)}</b><button data-act="refquick" title="Switch groups of the original's parts at once">Quick ▾</button><button data-act="refmore" title="Separate drums, horns, strings…">${P.ref.showAll ? "Fewer parts" : "More parts"}</button><button data-act="refset" title="Line it up">Align</button></div><div class="lane" style="width:${W}px"></div></div>`;
     if (ref) for (const st of ref.stems) {
       const o = P.ref.stems[st.id] || {};
       if (!P.ref.showAll && !st.id.startsWith("sw/") && !st.id.startsWith("vox/") && !o.on) continue;
@@ -326,7 +326,7 @@ function drawTimeline() {
         <div class="lane" style="width:${W}px"><canvas class="refenv" data-env="${st.id}" data-on="${o.on ? 1 : 0}" width="${Math.min(W, 32000)}" height="${VIEW.rowh - 6}" style="position:absolute;left:0;top:3px;width:${W}px;height:${VIEW.rowh - 6}px"></canvas></div></div>`;
     }
   }
-  h += `<div class="row grp"><div class="hd"><b>Your parts</b><span style="flex:1"></span><button data-act="myquick" title="Mute / unmute groups of your parts at once">Quick ▾</button><button data-act="adddrum">+ Drum</button><button data-act="addinst">+ Instrument</button></div><div class="lane" style="width:${W}px"></div></div>`;
+  h += `<div class="row grp"><div class="hd"><b>Your parts</b><button data-act="myquick" title="Mute / unmute groups of your parts at once">Quick ▾</button><button data-act="adddrum">+ Drum</button><button data-act="addinst">+ Instrument</button></div><div class="lane" style="width:${W}px"></div></div>`;
   for (const r of P.rows) {
     const opts = r.kind === "drum"
       ? `<select data-act="drum" title="${esc((S.drums.find(d => d.note === r.drum) || {}).name || "")}">${S.drums.map(d => `<option value="${d.note}" ${d.note === r.drum ? "selected" : ""}>${esc(d.name)}</option>`).join("")}</select><select data-act="kit">${S.kits.map(k => `<option value="${k.id}" ${k.id === r.sound ? "selected" : ""}>${esc(k.name.split(" (")[0])}</option>`).join("")}</select>`
