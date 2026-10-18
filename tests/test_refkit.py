@@ -171,3 +171,13 @@ def test_flourish_and_rap_flow():
     rap = K.rap_flow(plan, rng=np.random.default_rng(0))
     assert rap and all(0 <= s < 16 for s, _, _, _ in rap)  # only in the rap section
     assert max(p for _, _, p, _ in rap) <= 46 + 5
+
+
+def test_make_room_drops_only_the_clashing_chord_note():
+    from mouthmixer.studio import refkit as K
+
+    chord = [(0.0, 2.0, p, 80) for p in (55, 58, 62, 69)]  # G Bb D A
+    melody = [(0.0, 2.0, 70, 96)]  # Bb4 held: a half step over A4 (69)
+    kept = K.make_room(chord, melody)
+    assert sorted(p for _, _, p, _ in kept) == [55, 58, 62]
+    assert K.make_room(chord, [(0.0, 0.25, 70, 96)]) == chord  # a passing note doesn't move the chord

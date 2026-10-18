@@ -416,3 +416,13 @@ City (reworked), Neon Undertow (guitar riff hook), Afterglow Avenue (+ horns and
   before; pickup chops sit on top of the chord they lead into. A fixed strum pattern only matched 38-60% of the
   original's attacks: its rhythm varies bar to bar. Piano back part as half-bar held chords per the user (measures
   further from the stem than the busier transcription); flute notes under C4 fizzled (past the instrument's range).
+
+## 15. Safety Off rebuilt from Pull the Trigger (2026-10-17)
+
+`studio/trigger.py`: 146 BPM straight, Pull the Trigger's sequence (horn-and-string intro hook; verses with no
+horns; choruses with horn stabs on the kick's accents, strings and piano up; a keys solo; a chromatic bridge; no rap,
+because the reference has none), the measured groove pushed ~10 ms ahead, tenor sax + Iowa trumpet, spiccato string riff,
+a backing-vocal harmony in the vocal takes. Profiled like the reference: drums, bass, guitar within ~1 dB; piano 2 dB
+low (trimmed). **`refkit.make_room`**: an instrument lead or voice in the accompaniment's register needs the chord
+notes a half step from its held notes dropped (the piano's pedal ring into the next chord and the string riff ground
+against a tenor-register melody: the critic's "8 clashing melody notes").

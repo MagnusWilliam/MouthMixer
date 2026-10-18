@@ -231,6 +231,14 @@ def paint_the_city(variant: str = "A", seed: int = 2):
     return nightcity.build(nightcity.RECIPES["paint_the_city"], variant, seed)
 
 
+def _trigger(key: str):
+    def build(variant: str = "A", seed: int = 5):
+        from . import trigger
+
+        return trigger.build(trigger.RECIPES[key], variant, seed)
+    return build
+
+
 def _night(key: str):
     def build(variant: str = "A", seed: int = 2):
         from . import nightcity
@@ -510,9 +518,11 @@ SONGS = {
     "reach_for_the_stars": {"title": "Reach for the Stars", "build": reach_for_the_stars,
                             "refs": ["when-the-moon-s-reaching-out-stars-reload"], "pack": "persona_city",
                             "takes": {"A": "guitar lead, piano, FM pad", "B": "sax lead, Rhodes, vibraphone"}},
-    "safety_off": {"title": "Safety Off", "build": safety_off, "refs": ["pull-the-trigger", "a-way-of-life"],
-                   "pack": "persona_city", "takes": {"A": "trumpet lead, grand piano, live kit",
-                                                      "B": "tenor sax lead, Rhodes, sampled break kit"}},
+    "safety_off": {"title": "Safety Off", "build": _trigger("safety_off"), "refs": ["pull-the-trigger"],
+                   "pack": "persona_city", "takes": {"A": "tenor sax lead, horn section, spiccato strings",
+                                                      "AV": "suggested vocal + backing harmony, sax under it",
+                                                      "B": "trumpet lead, horn section, spiccato strings",
+                                                      "BV": "suggested vocal + backing harmony, trumpet under it"}},
 }
 # Group trims (dB) from the like-for-like check: the first takes, split into six stems and profiled exactly as their
 # references were (2026-10-16), sat this far from the reference's levels (reference minus ours).
@@ -524,7 +534,7 @@ TRIMS = {"hollow_hour": {"drums": 1.8, "guitar": 1.8, "piano": -3.3},
          "down_to_the_wire": {"drums": 1.0, "piano": 2.5},
          "lunchbell": {"drums": 2.8, "bass": -4.0, "guitar": 2.0, "piano": -1.5},
          "reach_for_the_stars": {"drums": 1.0, "bass": 1.1, "guitar": 1.8, "piano": 6.7},
-         "safety_off": {"bass": -1.0, "piano": 1.7}}
+         "safety_off": {"piano": 2.0}}  # profiled like Pull the Trigger, the piano sat 2.2 dB under its -15.8
 FEEL = {"intro": "intro", "rap": "verse", "verse": "verse", "pre": "pre", "chorus": "lift", "bridge": "breakdown", "break": "breakdown",
         "solo": "lift", "outro": "outro"}
 

@@ -632,3 +632,16 @@ def rap_flow(plan: Plan, kinds: tuple = ("rap", "break"), base: int = 46, rng=No
                 p = tones[int(rng.integers(len(tones)))] if rng.random() < 0.4 else tones[0]
                 notes.append((b0 + k * 0.25, 0.18, p, vel + (8 if k % 4 == 0 else 0)))
     return swing(notes, plan)
+
+
+def make_room(parts: list, melody: list, min_len: float = 0.75) -> list:
+    """Accompaniment gets out of the melody's way: a chord note sounding a half step from a held melody note (a minor
+    2nd, or a minor 9th under it) at the same moment drops out of its voicing; the chord keeps its other notes. (A
+    tenor sax or a voice in the piano's register ground against the voicings: the critic's "clashing melody notes".)"""
+    held = [(s, s + l, p) for s, l, p, _ in melody if l >= min_len]
+    out = []
+    for s, l, p, v in parts:
+        clash = any(a < s + l and s < b and (abs(mp - p) == 1 or (mp > p and (mp - p) % 12 == 1)) for a, b, mp in held)
+        if not clash:
+            out.append((s, l, p, v))
+    return out
