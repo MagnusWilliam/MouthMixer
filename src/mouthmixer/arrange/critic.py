@@ -141,6 +141,11 @@ def judge(song: Song, mix: np.ndarray | None = None, stems: dict | None = None) 
 
     # --- Melody (mostly the user's own; M-rules) --------------------------------------------------------
     first_a = song.sections[1] if len(song.sections) > 1 else song.sections[0]  # a one-section sting
+    # the first section the lead actually plays in (an instrumental can leave a rap verse open for a voice)
+    for sec in song.sections[1:]:
+        if sum(1 for n in lead if sec[1] * 4 <= n[0] < (sec[1] + sec[2]) * 4) >= 3:
+            first_a = sec
+            break
     a_lead = [n for n in lead if first_a[1] * 4 <= n[0] < (first_a[1] + first_a[2]) * 4]
     mel = melody_rules([(s - first_a[1] * 4, l, p, v) for s, l, p, v in a_lead])
 
@@ -165,9 +170,19 @@ def judge(song: Song, mix: np.ndarray | None = None, stems: dict | None = None) 
         s_mud = 1.0 if mud < 2.2 else max(0.3, 1 - (mud - 2.2) / 3)
         s_lead = 0.7
         if stems and "lead" in stems:
-            lead_band = _band(stems["lead"].mean(axis=0), 1000, 4000)
+            # measured where the lead plays (sections it rests in, e.g. an open rap verse, aren't "buried")
+            lm = stems["lead"].mean(axis=0)
+            w = int(0.1 * SR)
+            nw = len(lm) // w
+            act = np.repeat(np.sqrt(np.mean(lm[: nw * w].reshape(nw, w) ** 2, axis=1)), w)
+            on = act > act.max() * 0.03 if act.size else np.zeros(0, bool)
             rest = sum(v for k, v in stems.items() if k != "lead")
-            rest_band = _band(rest.mean(axis=0), 1000, 4000) if isinstance(rest, np.ndarray) else 1e-12
+            if on.any():
+                lead_band = _band(lm[: nw * w][on], 1000, 4000)
+                rest_band = _band(rest.mean(axis=0)[: nw * w][on], 1000, 4000) if isinstance(rest, np.ndarray) else 1e-12
+            else:
+                lead_band = _band(lm, 1000, 4000)
+                rest_band = _band(rest.mean(axis=0), 1000, 4000) if isinstance(rest, np.ndarray) else 1e-12
             ratio_db = 10 * np.log10((lead_band + 1e-12) / (rest_band + 1e-12))
             details["lead_vs_rest_db"] = round(float(ratio_db), 1)
             if ratio_db < -4:

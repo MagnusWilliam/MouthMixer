@@ -207,3 +207,25 @@ def test_song_shape_rules(home):
     last = (end[1] + end[2] - 1) * 4
     assert sorted({round(x[0] - last, 2) for t in song.tracks for x in t.notes if x[0] >= last}) == [0, 1, 2]
     assert not critic.judge(song)["rejects"]
+
+
+def test_critic_judges_the_melody_where_the_lead_plays_and_not_buried_by_its_rests():
+    """An instrumental that leaves verse 1 open for a rap still has its melody judged (in the first section the lead
+    plays in); a lead resting half the song isn't "buried" if it is clear where it plays."""
+    import numpy as np
+
+    from mouthmixer.studio import refsongs as R
+    from mouthmixer.studio.production import build_song
+
+    spec = R.SONGS["paint_the_city"]
+    plan, tracks, gains, cats = spec["build"]("A")
+    song = build_song(spec["pack"], plan.bpm, plan.tonic, plan.mode, [(s.name, s.start, s.bars) for s in plan.secs],
+                      plan.bars, [t for t in tracks if t.notes], seed=7)
+    assert critic.judge(song)["sections"]["melody"] > 0.5
+    sr = 44100
+    t = np.arange(4 * sr) / sr
+    lead = np.zeros((2, 4 * sr), np.float32)
+    lead[:, : 2 * sr] = 0.3 * np.sin(2 * np.pi * 1500 * t[: 2 * sr])  # plays the first half only, clearly on top
+    rest = np.tile(0.05 * np.sin(2 * np.pi * 1500 * t + 1.0), (2, 1)).astype(np.float32)
+    res = critic.judge(song, mix=lead + rest, stems={"lead": lead, "drums": rest})
+    assert "the melody is buried" not in res["rejects"] and res["details"]["lead_vs_rest_db"] > 4

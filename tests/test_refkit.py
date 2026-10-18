@@ -154,3 +154,20 @@ def test_register_compound_instrument_keys():
     for key in ("gtr:sfz:hollow@cyn", "legato:sfz:flute", "sfz:bass_finger@cyn_heavy", "synth:organ_cyn@cyn"):
         K.register(key)
         assert INSTRUMENTS[key] == INSTRUMENTS[key.split(":", 1)[1].split("@")[0] if key.startswith(("gtr:", "legato:")) else key.split("@")[0]]
+
+
+def test_flourish_and_rap_flow():
+    import numpy as np
+
+    from mouthmixer.studio import refkit as K
+
+    plan = K.Plan(96, 10, "minor", [("Verse 1 (rap)", "rap", 4, 1), ("Verse", "verse", 4, 2)], {"verse": ["Bbm7"] * 4, "rap": ["Bbm7"] * 4})
+    line = [(16.0, 1.0, 70, 90), (17.0, 1.0, 72, 90), (18.0, 2.0, 73, 90), (24.0, 1.0, 72, 90), (26.0, 4.0, 70, 90)]
+    out = K.flourish(line, plan, np.random.default_rng(0))
+    assert len(out) > len(line)
+    run = [n for n in out if 25.0 <= n[0] < 26.0 and n[1] < 0.3]
+    assert len(run) == 3 and run[-1][2] < 70  # three quick scale steps up into the phrase's last long note
+    assert all(p % 12 in set(plan.scale_pc()) for _, _, p, _ in out)  # decorations stay in the key
+    rap = K.rap_flow(plan, rng=np.random.default_rng(0))
+    assert rap and all(0 <= s < 16 for s, _, _, _ in rap)  # only in the rap section
+    assert max(p for _, _, p, _ in rap) <= 46 + 5

@@ -559,3 +559,76 @@ def balance(song, gains: dict, cats: dict, target: dict, rounds: int = 3) -> tup
                     g[t] += d
     report["target"] = {c: round(target[c], 1) for c in present}
     return {k: round(v, 2) for k, v in g.items()}, report
+
+
+def flourish(notes: list, plan: Plan, rng, phrase_bars: int = 4) -> list:
+    """A lead line's flair, the way a player decorates it (the user: "missing a bit of flare... special accent bits at
+    the end"): into the long note that closes each phrase, a quick run of scale steps from below (three 16ths, or
+    three 32nds when there's less room); on some other long notes a grace note from the step above; and the last long
+    note of each section gets a turn (upper neighbour, the note, lower neighbour, the note) in its final half beat.
+    Notes are (start beats, length, pitch, velocity), sorted."""
+    pcs = set(plan.scale_pc())
+
+    def step(p: int, d: int) -> int:  # the next scale tone above (d=1) / below (d=-1)
+        q = p + d
+        while q % 12 not in pcs:
+            q += d
+        return q
+
+    out = sorted(notes)
+    added = []
+    ends = {}
+    for i, (s, l, p, v) in enumerate(out):  # the long note that closes each phrase: the last one >= 1 beat in it
+        if l >= 1.0:
+            ends[int(s // (4 * phrase_bars))] = i
+    sec_last = {}
+    for i, (s, l, p, v) in enumerate(out):
+        if l >= 1.0:
+            sec_last[plan.sec_at(int(s // 4)).name] = i
+    for i, (s, l, p, v) in enumerate(out):
+        prev_end = out[i - 1][0] + out[i - 1][1] if i else -9.0
+        room = s - prev_end
+        if i in ends.values():
+            g = 0.25 if room >= 0.75 or rng.random() < 0.5 else 0.125  # 16ths, or 32nds into a tighter spot
+            run = [step(step(step(p, -1), -1), -1), step(step(p, -1), -1), step(p, -1)]
+            if room < 3 * g:  # make room: the note before gives up its tail
+                if i:
+                    ps, pl, pp, pv = out[i - 1]
+                    out[i - 1] = (ps, max(0.1, s - 3 * g - ps), pp, pv)
+            added += [(s - (3 - k) * g, g * 0.95, q, v - 12 + 3 * k) for k, q in enumerate(run)]
+        elif l >= 1.5 and rng.random() < 0.35:
+            added.append((s - 0.0625, 0.06, step(p, 1), v - 14))  # a grace note from above, a 32nd before
+    for i in sec_last.values():
+        s, l, p, v = out[i]
+        if l >= 1.0:
+            t = s + l - 0.5
+            out[i] = (s, l - 0.5, p, v)
+            added += [(t, 0.125, step(p, 1), v - 8), (t + 0.125, 0.125, p, v - 10), (t + 0.25, 0.125, step(p, -1), v - 10),
+                      (t + 0.375, 0.125, p, v - 8)]
+    return sorted(out + added)
+
+
+RAP_FLOWS = ["x.xx.x.xx.x.x...", ".xx.x.xx.xx.x.x.", "x.x.xx.x.x.xx...", "..x.x.xxx.x.x.x.", "x.xx.xx.x.xx.x..",
+             ".x.xx.x.xx.x.xx."]
+
+
+def rap_flow(plan: Plan, kinds: tuple = ("rap", "break"), base: int = 46, rng=None, vel: int = 96) -> list:
+    """A suggested rap: a rhythmic flow on 16ths (a pattern per bar, the phrase's last bar sparser), sitting low (the
+    reference's rap is around Bb2) on a narrow contour, accented on the beat. Only where a section's kind is in
+    `kinds`. A guide for where and how the rap sits, not words."""
+    rng = rng or np.random.default_rng(0)
+    pcs = plan.scale_pc()
+    tones = sorted({base + (pc - base) % 12 for pc in pcs if (pc - base) % 12 in (0, 2, 3, 5)})  # a narrow range
+    notes = []
+    for s in plan.secs:
+        if s.kind not in kinds:
+            continue
+        for i in range(s.bars):
+            pat = RAP_FLOWS[int(rng.integers(len(RAP_FLOWS)))] if i % 4 != 3 else "x.xx.x.x........"
+            b0 = (s.start + i) * 4.0
+            for k, c in enumerate(pat):
+                if c != "x":
+                    continue
+                p = tones[int(rng.integers(len(tones)))] if rng.random() < 0.4 else tones[0]
+                notes.append((b0 + k * 0.25, 0.18, p, vel + (8 if k % 4 == 0 else 0)))
+    return swing(notes, plan)

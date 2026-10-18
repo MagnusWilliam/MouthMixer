@@ -402,3 +402,17 @@ from crash accents and the tom fills just before them. Instruments by YourMT3+ c
 matches), a bright trumpet (VSCO 13-17 dB short of its overtones; the Iowa fortissimo trumpet `sfz:trumpet_ff` 6.6),
 strings as a spiccato riff (spiccato violins within 1.3 dB), acoustic piano. Horns only in intro and choruses, hitting with
 the kick's accents.
+
+## 14. Night-city songs: one builder, the reference's sequence (2026-10-17)
+
+`studio/nightcity.py` builds a song from a recipe (key, tempo, chords, hook, verse/chorus tunes, leads, answers, the
+guitar's role, optional Pull the Trigger horn section / spiccato string riff). Every recipe gets Color Your Night's
+sequence, **with its two rap sections** (verse 1 low, the breakdown; the user couldn't tell where the rap went), four
+takes (two leads x instrumental / suggested vocal with a rap guide, `refkit.rap_flow`), and **flair on the lead**
+(`refkit.flourish`: a run into each phrase's closing note, grace notes, a turn to end each section). Songs: Paint the
+City (reworked), Neon Undertow (guitar riff hook), Afterglow Avenue (+ horns and strings), Velvet Static (piano lead).
+- Round 18 (Color Your Night): the guitar is ~12 cents sharp of standard pitch in the original (the rest of the band is
+  within ~7 cents) - measure tuning per part, not per song. It is one guitar, so the next thing it plays ends what rang
+  before; pickup chops sit on top of the chord they lead into. A fixed strum pattern only matched 38-60% of the
+  original's attacks: its rhythm varies bar to bar. Piano back part as half-bar held chords per the user (measures
+  further from the stem than the busier transcription); flute notes under C4 fizzled (past the instrument's range).
