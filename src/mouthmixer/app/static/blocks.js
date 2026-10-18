@@ -101,7 +101,7 @@ function vocalChain(ctx, out) {
 const uses = pid => P.blocks.filter(b => b.pattern === pid).length;
 function tidyNotes(p) {  // the notes as played: raw timing pulled toward the grid by the tidy amount
   const t = p.tidy ?? 0.7, g = p.grid || 0.25;
-  return p.notes.map(n => { const b = n[0] + t * (Math.round(n[0] / g) * g - n[0]); return [Math.max(0, b), n[1], n[2], n[3]]; });
+  return (p.notes || []).filter(n => Array.isArray(n) && isFinite(n[0])).map(n => { const b = n[0] + t * (Math.round(n[0] / g) * g - n[0]); return [Math.max(0, b), n[1], n[2], n[3]]; });
 }
 function blank(name, ref) {
   const r = ref && REFS.find(x => x.slug === ref);
@@ -630,6 +630,7 @@ $("#scroll").addEventListener("dblclick", e => {
   if (rl) { const r = rl.getBoundingClientRect(), b = Math.floor((e.clientX - r.left) / zoom), n = prompt("Section name (e.g. Verse 2, Chorus, Bridge):"); if (n) change(() => { P.sections = P.sections.filter(s => s.bar !== b); P.sections.push({ name: n, bar: b }); P.sections.sort((x, y) => x.bar - y.bar); }); return; }
   if (lane) {
     const r = row(lane.dataset.lane), b0 = laneBar(e, lane);
+    if (r.kind === "audio") return toast("A vocal block comes from a recording: mark some bars, press this row's ●, then Record.", 4000);
     change(() => { const p = { id: uid(), name: `${r.name} ${P.patterns.filter(x => x.row === r.id).length + 1}`, row: r.id, bars: 4, notes: [], tidy: 0.7, grid: 0.25 }; P.patterns.push(p); const b = { id: uid(), row: r.id, pattern: p.id, bar: b0 }; P.blocks.push(b); sel.block = b.id; sel.row = r.id; });
   }
 });
