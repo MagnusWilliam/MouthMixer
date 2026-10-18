@@ -149,7 +149,7 @@ function save() {
 addEventListener("beforeunload", e => { if (dirty || Rec.pending.length) { e.preventDefault(); e.returnValue = ""; } });
 function undo() { if (!hist.undo.length) return; hist.redo.push(JSON.stringify(P)); P = JSON.parse(hist.undo.pop()); fixSel(); after(); }
 function redo() { if (!hist.redo.length) return; hist.undo.push(JSON.stringify(P)); P = JSON.parse(hist.redo.pop()); fixSel(); after(); }
-function fixSel() { for (const id of [...SEL]) if (!P.blocks.find(b => b.id === id)) SEL.delete(id); if (sel.block && !P.blocks.find(b => b.id === sel.block)) sel.block = null; if (sel.row && !row(sel.row)) sel.row = null; }
+function fixSel() { NSEL.clear(); for (const id of [...SEL]) if (!P.blocks.find(b => b.id === id)) SEL.delete(id); if (sel.block && !P.blocks.find(b => b.id === sel.block)) sel.block = null; if (sel.row && !row(sel.row)) sel.row = null; }
 
 // ------------------------------------------------------------------ audio engine
 const Eng = {
@@ -787,6 +787,7 @@ function addRow(kind) {
 // ------------------------------------------------------------------ editor (bottom)
 const Ed = { cellW: 22, rowH: 13, lo: 48, hi: 72, drag: null };
 function drawEditor() {
+  if (Ed.nselFor !== sel.block) { NSEL.clear(); Ed.nselFor = sel.block; }
   const bar_ = $("#edbar"), c = $("#edc"), b = P.blocks.find(x => x.id === sel.block);
   const vr = b ? row(b.row) : row(sel.row);
   if (vr && vr.kind === "audio") return drawVocalEditor(b, vr);
@@ -869,6 +870,7 @@ function drawSteps(b, p, r) {  // one lane per drum row; this block's row editab
       g.fillStyle = s % 16 === 0 ? "#3b3f4a" : s % 4 === 0 ? "#30333c" : "#272a31"; g.fillRect(x + 1, y, W - 2, 22);
       if (v) { g.fillStyle = mine ? `hsl(18 70% ${30 + v / 127 * 35}%)` : "rgba(160,160,170,.45)"; g.fillRect(x + 2, y + 1 + (mine ? (1 - v / 127) * 12 : 6), W - 4, mine ? 20 - (1 - v / 127) * 12 : 8); }
     }
+    if (mine) p.notes.forEach(n => { if (!NSEL.has(n)) return; const t = tidyNotes({ notes: [n], tidy: p.tidy, grid: p.grid })[0]; if (!t) return; g.strokeStyle = "#f2c14e"; g.lineWidth = 2; g.strokeRect(110 + Math.round(t[0] * 4) * W + 1, y, W - 2, 22); g.lineWidth = 1; });
     if (mine && isHat(dr)) for (const [st, ln] of Object.entries(lens)) if (ln >= OPEN_FROM) {  // an open hat: a tail as long as it rings
       const x = 110 + (+st) * W, w = ln * 4 * W; g.fillStyle = "rgba(242,193,78,.55)"; g.fillRect(x + W - 2, y + 8, Math.max(0, w - W), 6);
       g.fillStyle = "#f2c14e"; g.font = "10px system-ui"; g.fillText("open", x + 3, y + 30 > y + 22 ? y + 21 : y + 21);
@@ -892,11 +894,12 @@ function drawRoll(b, p, r) {
     if (inKey || pitch % 12 === 0) g.fillText(NOTE[pitch % 12] + (Math.floor(pitch / 12) - 1), 4, y + H - 2);
   }
   for (let s = 0; s <= beats * 4; s++) { g.fillStyle = s % 16 === 0 ? "#4a4e5a" : s % 4 === 0 ? "#363a44" : "#2a2d34"; g.fillRect(46 + s * cw, 0, 1, c.height); }
-  ns.forEach((n, i) => { const y = (Ed.hi - n[2]) * H; if (y < 0 || y >= c.height) return; g.fillStyle = `hsl(${HUE[family(r)] ?? 200} 60% ${40 + n[3] / 127 * 25}%)`; g.fillRect(46 + n[0] * 4 * cw, y + 1, Math.max(4, n[1] * 4 * cw - 1), H - 2); });
+  ns.forEach((n, i) => { const y = (Ed.hi - n[2]) * H; if (y < 0 || y >= c.height) return; g.fillStyle = `hsl(${HUE[family(r)] ?? 200} 60% ${40 + n[3] / 127 * 25}%)`; g.fillRect(46 + n[0] * 4 * cw, y + 1, Math.max(4, n[1] * 4 * cw - 1), H - 2);
+    if (NSEL.has(p.notes[i])) { g.strokeStyle = "#f2c14e"; g.lineWidth = 2; g.strokeRect(46 + n[0] * 4 * cw + 1, y + 1, Math.max(4, n[1] * 4 * cw - 2), H - 2); g.lineWidth = 1; } });
 }
 function edPos(e) { const r = $("#edc").getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
 $("#edc").addEventListener("contextmenu", e => e.preventDefault());
-$("#edc").addEventListener("mousedown", e => {
+function edDown(e) {
   const b = P.blocks.find(x => x.id === sel.block); if (!b) return; const p = pat(b.pattern), r = row(b.row), { x, y } = edPos(e);
   if (Ed.layout.kind === "drum") {
     const i = Math.floor((y - 4) / 26), dr = Ed.layout.rows[i], s = Math.floor((x - 110) / Ed.cellW);
@@ -935,7 +938,80 @@ $("#edc").addEventListener("mousedown", e => {
   };
   const up = () => { removeEventListener("mousemove", mv); removeEventListener("mouseup", up); p.notes = p.notes.filter(n => n[0] < p.bars * 4); after(); };
   addEventListener("mousemove", mv); addEventListener("mouseup", up);
+}
+// ---- selecting notes: Shift+drag a box (Shift+click a note: add / remove it); drag a selected note to move them all
+const NSEL = new Set();  // the selected notes (the note arrays themselves)
+let NCLIP = null, edHover = false;
+$("#ed").addEventListener("mouseenter", () => { edHover = true; }); $("#ed").addEventListener("mouseleave", () => { edHover = false; });
+$("#edc").addEventListener("mousemove", e => { if (!Ed.layout) return; const { x } = edPos(e); Ed.mouseBeat = (x - (Ed.layout.kind === "drum" ? 110 : 46)) / (Ed.cellW * 4); });
+function edBlock() { const b = P.blocks.find(x => x.id === sel.block); return b ? { b, p: pat(b.pattern), r: row(b.row) } : null; }
+function noteRects(p, r) {  // where each of this block's notes is drawn (same order as p.notes)
+  if (Ed.layout.kind === "drum") {
+    const li = Ed.layout.rows.findIndex(x => x.id === r.id), y = 4 + li * 26, W = Ed.cellW;
+    return p.notes.map(n => { const t = tidyNotes({ notes: [n], tidy: p.tidy, grid: p.grid })[0] || n; return { x: 110 + Math.round(t[0] * 4) * W, y, w: isHat(r) && n[1] >= OPEN_FROM ? n[1] * 4 * W : W, h: 22 }; });
+  }
+  return p.notes.map(n => { const t = tidyNotes({ notes: [n], tidy: p.tidy, grid: p.grid })[0] || n; return { x: 46 + t[0] * 4 * Ed.cellW, y: (Ed.hi - t[2]) * Ed.rowH, w: Math.max(4, t[1] * 4 * Ed.cellW), h: Ed.rowH }; });
+}
+function hitNote(p, r, x, y) { return noteRects(p, r).findIndex(q => x >= q.x && x <= q.x + q.w && y >= q.y && y <= q.y + q.h); }
+$("#edc").addEventListener("mousedown", e => {
+  const eb = edBlock(); if (!eb || !Ed.layout || eb.p.kind === "audio") return edDown(e);
+  const { p, r } = eb, { x, y } = edPos(e), i = hitNote(p, r, x, y);
+  if (e.button === 0 && e.shiftKey) {  // a box (or, with no drag, the old Shift+click: softer / louder, or add / remove)
+    const c = $("#edc"), g = c.getContext("2d"), s0 = { x, y }; let moved = false;
+    const mv = ev => {
+      const s1 = edPos(ev); if (Math.abs(s1.x - s0.x) + Math.abs(s1.y - s0.y) > 4) moved = true; if (!moved) return;
+      drawEditor(); g.strokeStyle = "#f2c14e"; g.setLineDash([4, 3]); g.strokeRect(Math.min(s0.x, s1.x) + 0.5, Math.min(s0.y, s1.y) + 0.5, Math.abs(s1.x - s0.x), Math.abs(s1.y - s0.y)); g.setLineDash([]);
+    };
+    const up = ev => {
+      removeEventListener("mousemove", mv); removeEventListener("mouseup", up);
+      if (!moved) { if (Ed.layout.kind === "pitch" && i >= 0) { const n = p.notes[i]; NSEL.has(n) ? NSEL.delete(n) : NSEL.add(n); drawEditor(); } else edDown(e); return; }
+      const s1 = edPos(ev), R = { l: Math.min(s0.x, s1.x), r: Math.max(s0.x, s1.x), t: Math.min(s0.y, s1.y), b: Math.max(s0.y, s1.y) };
+      noteRects(p, r).forEach((q, k) => { if (q.x + q.w > R.l && q.x < R.r && q.y + q.h > R.t && q.y < R.b) NSEL.add(p.notes[k]); });
+      drawEditor(); if (NSEL.size) toast(`${NSEL.size} note${NSEL.size > 1 ? "s" : ""} selected: Ctrl+C copies, Ctrl+V pastes where your mouse is, drag moves them, Delete removes them.`, 4000);
+    };
+    addEventListener("mousemove", mv); addEventListener("mouseup", up); return;
+  }
+  if (e.button === 0 && i >= 0 && NSEL.has(p.notes[i]) && NSEL.size > 1) {  // drag the selection
+    hist.undo.push(JSON.stringify(P)); hist.redo = [];
+    const group = p.notes.filter(n => NSEL.has(n)), orig = group.map(n => n.slice()), x0 = x, y0 = y, drum = Ed.layout.kind === "drum";
+    const mv = ev => {
+      const s1 = edPos(ev), db = Math.round((s1.x - x0) / Ed.cellW) / 4, dp = drum ? 0 : -Math.round((s1.y - y0) / Ed.rowH);
+      const lo = Math.min(...orig.map(n => n[0])), d = Math.max(-lo, db);
+      group.forEach((n, k) => { n[0] = orig[k][0] + d; if (!drum) n[2] = orig[k][2] + dp; }); drawEditor();
+    };
+    const up = () => { removeEventListener("mousemove", mv); removeEventListener("mouseup", up); p.notes = p.notes.filter(n => n[0] < p.bars * 4); after(); };
+    addEventListener("mousemove", mv); addEventListener("mouseup", up); return;
+  }
+  if (NSEL.size) { NSEL.clear(); }  // a plain click elsewhere ends the selection
+  edDown(e);
 });
+function noteKeys(e) {  // Ctrl+C / Ctrl+V / Ctrl+A / Delete / Esc on notes while the mouse is over the editor
+  const eb = edBlock(); if (!eb || eb.p.kind === "audio") return false;
+  const { p, r } = eb, k = e.key.toLowerCase(), ctrl = e.ctrlKey || e.metaKey;
+  if (ctrl && k === "a") { e.preventDefault(); NSEL.clear(); p.notes.forEach(n => NSEL.add(n)); drawEditor(); return true; }
+  if (ctrl && k === "c") {
+    const sel_ = p.notes.filter(n => NSEL.has(n)); if (!sel_.length) { toast("Select notes first: Shift+drag a box around them."); return true; }
+    const lo = Math.min(...sel_.map(n => n[0])), hi = Math.max(...sel_.map(n => n[0] + Math.max(0.25, n[1])));
+    NCLIP = { drum: r.kind === "drum", start: lo, span: Math.ceil((hi - lo) * 4) / 4, notes: sel_.map(n => [n[0] - lo, n[1], n[2], n[3]]) };
+    toast(`${sel_.length} note${sel_.length > 1 ? "s" : ""} copied: point where they should go in the editor and press Ctrl+V.`); return true;
+  }
+  if (ctrl && k === "v") {
+    if (!NCLIP) { toast("Copy some notes first (Shift+drag a box, then Ctrl+C)."); return true; }
+    if (NCLIP.drum !== (r.kind === "drum")) { toast(NCLIP.drum ? "Those are drum hits: paste them into a drum row's block." : "Those are notes: paste them into an instrument row's block."); return true; }
+    const at = Ed.mouseBeat != null && Ed.mouseBeat >= 0 ? Math.round(Ed.mouseBeat * 4) / 4 : NCLIP.start + NCLIP.span;
+    let cut = 0;
+    change(() => {
+      NSEL.clear();
+      for (const n of NCLIP.notes) { const nn = [at + n[0], n[1], r.kind === "drum" ? r.drum : n[2], n[3]]; if (nn[0] < p.bars * 4) { p.notes.push(nn); NSEL.add(nn); } else cut++; }
+    });
+    if (cut) toast(`${cut} note${cut > 1 ? "s" : ""} didn't fit in this block (make it longer with Length +).`);
+    return true;
+  }
+  if (k === "delete" || k === "backspace") { if (NSEL.size) change(() => { p.notes = p.notes.filter(n => !NSEL.has(n)); NSEL.clear(); }); return true; }
+  if (k === "escape") { NSEL.clear(); drawEditor(); return true; }
+  return false;
+}
+
 $("#edbody").addEventListener("wheel", e => { if (Ed.layout && Ed.layout.kind === "pitch" && !e.shiftKey) { e.preventDefault(); const d = e.deltaY > 0 ? -2 : 2; Ed.lo += d; Ed.hi += d; drawEditor(); } }, { passive: false });
 
 // ------------------------------------------------------------------ transport + top bar
@@ -982,7 +1058,8 @@ $("#viewBtn").onclick = e => menu(e, [
 $("#exportBtn").onclick = e => menu(e, [["MIDI: whole song (for FL Studio)", () => exportMidi()], ["MIDI: selected row only", () => sel.row ? exportMidi(sel.row) : toast("Select a row first (its ● button).")],
   ["WAV: your parts mixed", exportWav]]);
 addEventListener("keydown", e => {
-  if (e.target.matches("input,select,textarea")) return;
+  if (e.target.matches && e.target.matches("input,select,textarea")) return;
+  if (edHover && !(e.code === "Space") && noteKeys(e)) return;
   if (e.code === "Space") { e.preventDefault(); playToggle(); }
   else if (e.key === "r" || e.key === "R") $("#recBtn").click();
   else if (e.key === "l" || e.key === "L") $("#loopBtn").click();
@@ -1103,6 +1180,7 @@ function help() {
     <li><b>+ Drum</b> adds one drum (kick, snare, hi-hat…): one row each, so you record each drum on its own. <b>+ Instrument</b> adds a melody, bass, horns… row; pick its sound.</li>
     <li>Drag on the bar numbers to mark a few bars (that's the loop). Press a row's <b>●</b>, then <b>Record</b> (R). One bar of clicks, then the loop plays round and round: do your part each time; every time round is a take. Press Record again to stop.</li>
     <li>Your part appears as a <b>block</b>. Click it to edit it below: drums on a step grid, notes on a piano roll. <b>Tidy</b> moves your timing toward the beat. <b>Take</b> picks another time round.</li>
+    <li>In the editor, <b>Shift+drag</b> a box to select notes (Shift+click a note: add / remove it; Ctrl+A: all). Drag a selected note to move them all; <b>Ctrl+C</b>, point where they should go, <b>Ctrl+V</b>; Delete removes them. With the mouse over the editor these keys work on notes, over the blocks on blocks.</li>
     <li>Select several blocks: <b>Shift+click</b> or <b>Ctrl+click</b> them, or <b>drag a box</b> on empty space (Ctrl+A: all, Esc: none). Then <b>Ctrl+D</b> duplicates them after themselves, drag moves them, Ctrl+drag copies them, <b>Ctrl+C / Ctrl+V</b> pastes them at the playhead, Delete removes them.</li>
     <li>Build the song: <b>drag</b> a block to move it, <b>Ctrl+drag</b> to copy it (copies stay linked: fix one, all change), right-click for <b>Make unique</b>, delete, loop. A short block laid over a longer one plays instead of it there: that's how you add <b>fills</b> and transitions.</li>
     <li>Everything plays live: edit while it loops. <b>Space</b> play/stop, <b>R</b> record, <b>L</b> loop, <b>M</b> click, <b>Ctrl+Z</b> undo, <b>Ctrl+D</b> duplicate, <b>Delete</b>.</li>
