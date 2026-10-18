@@ -1,0 +1,331 @@
+"""The Blocks studio's API (one screen: record parts with your mouth over a reference, build the song from blocks).
+
+Everything plays live in the page; the server only supplies what the page can't make itself:
+- sounds: one rendered note per (sound, pitch, velocity layer) from MouthMixer's own instruments, cached on disk, so the
+  page plays real instruments instantly while you edit;
+- the reference songs' separated parts (mono, 22 kHz: for timing and feel, light enough to keep a dozen in memory);
+- projects (JSON, saved as you work);
+- turning a recording into notes: drum hits for a drum layer (every hit is that layer's drum, nothing to guess), or
+  sung / hummed notes for an instrument;
+- MIDI import (keep a melody or drums you already have) and export (for FL Studio).
+"""
+
+from __future__ import annotations
+
+import io
+import json
+import re
+import threading
+from pathlib import Path
+
+import numpy as np
+from fastapi import Body, FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, HTMLResponse, Response
+
+from .. import config
+
+STATIC = Path(__file__).parent / "static"
+SR = 44100
+
+# drum sounds: a kit and the General MIDI note it plays; a drum layer is one of these
+KITS = {"kit:ptt": "Live kit (Pull the Trigger)", "kit:cyn": "Night kit (Color Your Night)", "kit:unruly": "Punchy kit",
+        "kit:muldjord": "Room kit"}
+DRUMS = {36: "Kick", 38: "Snare", 40: "Rimshot", 39: "Clap", 37: "Side stick", 42: "Hi-hat", 46: "Open hi-hat",
+         51: "Ride", 49: "Crash", 50: "Tom high", 47: "Tom mid", 45: "Tom low"}
+# instruments: key -> (name, family, low, high)
+INSTRUMENTS = {
+    "sfz:piano@cyn": ("Grand piano", "keys", 21, 108), "synth:epiano_cyn": ("Electric piano (FM)", "keys", 28, 100),
+    "sfz:rhodes": ("Rhodes", "keys", 28, 103), "synth:organ_cyn@cyn": ("Organ", "keys", 36, 96),
+    "sfz:bass_finger@ptt": ("Bass (fingered)", "bass", 23, 64), "sfz:bass_stac": ("Bass (short)", "bass", 23, 64),
+    "sfz:swagbass": ("Bass (round)", "bass", 28, 64), "synth:sub_bass": ("Synth bass", "bass", 24, 60),
+    "sfz:tenor_sax@ptt": ("Tenor sax", "horns", 44, 75), "sfz:trumpet_ff@ptt": ("Trumpet (bright)", "horns", 52, 86),
+    "sfz:trombone": ("Trombone", "horns", 34, 72), "sfz:horn": ("French horn", "horns", 34, 77),
+    "sfz:flute": ("Flute", "winds", 60, 96), "sfz:violins": ("Violins", "strings", 55, 100),
+    "sfz:violins_spic@ptt": ("Violins (short)", "strings", 55, 100), "sfz:cellos": ("Cellos", "strings", 36, 76),
+    "sfz:cellos_spic@ptt": ("Cellos (short)", "strings", 36, 76), "sfz:harp": ("Harp", "strings", 24, 103),
+    "sfz:hollow_dry": ("Clean guitar", "guitar", 40, 86), "sfz:gtr_combo": ("Twangy guitar", "guitar", 40, 86),
+    "sfz:egtr_drive": ("Driven guitar", "guitar", 40, 86), "synth:saw_lead": ("Synth lead", "synth", 36, 96),
+    "synth:pluck": ("Synth pluck", "synth", 36, 96), "synth:super_pad": ("Synth pad", "synth", 36, 96),
+    "synth:vocal_guide": ("Guide voice", "voice", 45, 84),
+}
+_lock = threading.Lock()
+
+
+def root() -> Path:
+    p = config.home() / "blocks"
+    for d in ("projects", "samples", "refs"):
+        (p / d).mkdir(parents=True, exist_ok=True)
+    return p
+
+
+def _safe(name: str) -> str:
+    s = re.sub(r"[^A-Za-z0-9 _-]", "", name).strip()
+    if not s:
+        raise HTTPException(400, "Give the song a name (letters and numbers).")
+    return s
+
+
+def _wav(x: np.ndarray, sr: int) -> bytes:
+    import soundfile as sf
+
+    b = io.BytesIO()
+    sf.write(b, x.T if x.ndim == 2 else x, sr, format="WAV", subtype="PCM_16")
+    return b.getvalue()
+
+
+def render_sample(sound: str, pitch: int, vel: int) -> Path:
+    """One note (or drum hit) as a WAV, rendered once and kept."""
+    tag = re.sub(r"[^A-Za-z0-9]", "_", f"{sound}_{pitch}_{vel}")
+    out = root() / "samples" / f"{tag}.wav"
+    if out.exists():
+        return out
+    from ..arrange import instruments as I
+    from ..arrange import styles  # noqa: F401
+    from ..studio import refkit as K
+
+    with _lock:
+        if out.exists():
+            return out
+        rng = np.random.default_rng(pitch * 131 + vel)
+        if sound.startswith("kit:"):
+            y = I.render(sound, [(0.0, 0.2, pitch, vel)], 1.6, rng)
+        else:
+            y = I.render(K.register(sound), [(0.0, 2.6, pitch, vel)], 3.4, rng)  # long enough to hold most notes
+        y = np.asarray(y, np.float32)
+        if y.ndim == 1:
+            y = np.stack([y, y])
+        nz = np.nonzero(np.abs(y).max(axis=0) > 1e-4)[0]
+        y = y[:, : (nz[-1] + 64) if len(nz) else 64]
+        pk = float(np.abs(y).max()) or 1.0
+        y = y / max(pk, 1.0)  # never over full scale; quieter notes keep their level
+        tmp = out.with_suffix(".part")
+        tmp.write_bytes(_wav(y, SR))
+        tmp.replace(out)  # never a half-written file for the page to read
+    return out
+
+
+def references() -> list[dict]:
+    """Dissected songs that have separated parts and a beat grid."""
+    out = []
+    an = config.home() / "analysis"
+    for d in sorted(an.glob("*")) if an.exists() else []:
+        q = d / "quick.json"
+        if not (q.exists() and (d / "stems_sw").exists()):
+            continue
+        try:
+            j = json.loads(q.read_text())
+        except Exception:
+            continue
+        if not j.get("beats_s"):
+            continue
+        stems = [{"id": f"sw/{p.stem}", "name": p.stem.capitalize()} for p in sorted((d / "stems_sw").glob("*.wav"))]
+        stems += [{"id": f"drums/{m.group(1)}", "name": f"Drum: {m.group(1)}"} for p in sorted((d / "drumsep").glob("*.wav"))
+                  if (m := re.search(r"\((\w+)\)", p.name))]
+        mega = next((p for p in (d / "mega_full").glob("*") if p.is_dir()), None)
+        skip = ("vocal", "drum", "kick", "snare", "toms", "hh", "bass", "other")
+        for n, lvl in j.get("inventory", [])[:24]:
+            if mega and lvl > -26 and not any(k in n for k in skip) and (mega / f"{n}.wav").exists():
+                stems.append({"id": f"mega/{n}", "name": n.replace("-", " ").capitalize()})
+        bt = j["beats_s"]
+        first = int(j.get("first_bar_beat", 0))
+        title = re.sub(r"\s+", " ", d.name.replace("-", " ")).title()
+        out.append({"slug": d.name, "title": title, "bpm": round(float(j["bpm"]), 2), "downbeat_s": float(bt[first]),
+                    "tempo_question": bool(j.get("tempo_question")), "stems": stems})
+    return out
+
+
+def ref_audio(slug: str, stem: str) -> Path:
+    """A reference part as mono 22 kHz OGG (light to keep many in memory; plenty for timing and feel)."""
+    d = config.home() / "analysis" / slug
+    kind, name = stem.split("/", 1)
+    if kind == "sw":
+        src = d / "stems_sw" / f"{name}.wav"
+    elif kind == "drums":
+        src = next((d / "drumsep").glob(f"*({name})*.wav"), None)
+    elif kind == "mega":
+        mega = next((p for p in (d / "mega_full").glob("*") if p.is_dir()), None)
+        src = mega / f"{name}.wav" if mega else None
+    elif kind == "mix":
+        src = d / "in" / "mix.wav"
+    else:
+        src = None
+    if not src or not Path(src).exists():
+        raise HTTPException(404, "no such part")
+    out = root() / "refs" / slug / f"{kind}_{name}.ogg"
+    if out.exists():
+        return out
+    import librosa
+    import soundfile as sf
+
+    out.parent.mkdir(parents=True, exist_ok=True)
+    y, _ = librosa.load(str(src), sr=22050, mono=True)
+    with sf.SoundFile(str(out), "w", 22050, 1, format="OGG", subtype="VORBIS") as f:
+        for i in range(0, len(y), 32768):
+            f.write(y[i:i + 32768])
+    return out
+
+
+def transcribe(y: np.ndarray, sr: int, mode: str) -> list[list[float]]:
+    """A recording -> notes, times in seconds from the recording's first sample.
+    drum: [t, velocity]   pitch: [t, duration, midi (float), velocity]"""
+    from ..analysis import beatbox as BB
+
+    if mode == "drum":
+        on = BB.onsets(y, sr)
+        if not len(on):
+            return []
+        pk = np.array([float(np.max(np.abs(y[int(t * sr):int((t + 0.05) * sr)]), initial=0.0)) for t in on])
+        top = float(pk.max()) or 1.0
+        return [[round(float(t), 4), int(np.clip(40 + 87 * p / top, 20, 127))] for t, p in zip(on, pk)]
+    from ..analysis import melody, pitch
+
+    tr = pitch.track(y, sr)
+    notes = melody.transcribe(tr)
+    if not notes:
+        return []
+    top = max(n.velocity for n in notes) or 1
+    return [[round(n.onset, 4), round(n.duration, 4), round(float(n.pitch), 3), int(np.clip(60 + 60 * n.velocity / top, 30, 120))]
+            for n in notes if n.duration >= 0.05]
+
+
+def midi_to_rows(data: bytes, bpm: float) -> list[dict]:
+    """A MIDI file -> one row per track: drums split per drum note (one layer each), others as instrument rows."""
+    import pretty_midi
+
+    pm = pretty_midi.PrettyMIDI(io.BytesIO(data))
+    spb = 60 / bpm
+    rows = []
+    for ins in pm.instruments:
+        if not ins.notes:
+            continue
+        if ins.is_drum:
+            for p in sorted({n.pitch for n in ins.notes}):
+                rows.append({"name": DRUMS.get(p, f"Drum {p}"), "kind": "drum", "drum": p,
+                             "notes": [[round(n.start / spb, 4), 0.25, p, n.velocity] for n in ins.notes if n.pitch == p]})
+        else:
+            rows.append({"name": ins.name or pretty_midi.program_to_instrument_name(ins.program), "kind": "pitch",
+                         "notes": [[round(n.start / spb, 4), round((n.end - n.start) / spb, 4), n.pitch, n.velocity] for n in ins.notes]})
+    return rows
+
+
+def project_midi(p: dict, row_id: str | None = None) -> bytes:
+    """The song (or one row) as MIDI: blocks expanded, a later-starting block plays over the one under it."""
+    import pretty_midi
+
+    bpm = float(p["bpm"])
+    spb = 60 / bpm
+    pm = pretty_midi.PrettyMIDI(initial_tempo=bpm)
+    pats = {x["id"]: x for x in p.get("patterns", [])}
+    for row in p.get("rows", []):
+        if row_id and row["id"] != row_id:
+            continue
+        drum = row["kind"] == "drum"
+        ins = pretty_midi.Instrument(program=0, is_drum=drum, name=row["name"])
+        for b, s, e, pat in expanded(p, row, pats):
+            for n in pat_notes(pat):
+                t = b * 4 + n[0]
+                if s * 4 <= round(t * 4) / 4 < e * 4:  # a hit a hair early still belongs to its bar
+                    pitch = row.get("drum", 36) if drum else int(n[2])
+                    ln = 0.2 if drum else n[1]
+                    ins.notes.append(pretty_midi.Note(int(n[3]), int(pitch), t * spb, (t + ln) * spb))
+        if ins.notes:
+            pm.instruments.append(ins)
+    b = io.BytesIO()
+    pm.write(b)
+    return b.getvalue()
+
+
+def expanded(p, row, pats):
+    """(block start bar, from bar, to bar, pattern): each bar plays the latest-starting block covering it (a fill laid
+    over a groove plays instead of it there)."""
+    bl = sorted((x for x in p.get("blocks", []) if x["row"] == row["id"] and x["pattern"] in pats), key=lambda x: x["bar"])
+    out = []
+    for i, x in enumerate(bl):
+        pat = pats[x["pattern"]]
+        s, e = x["bar"], x["bar"] + pat["bars"]
+        later_cover = [(y["bar"], y["bar"] + pats[y["pattern"]]["bars"]) for y in bl[i + 1:] if y["bar"] < e]
+        # bars of this block not covered by a later-starting block
+        bars = [k for k in range(s, e) if not any(a <= k < b for a, b in later_cover)]
+        for k in bars:
+            out.append((x["bar"], k, k + 1, pat))
+    return out
+
+
+def pat_notes(pat):
+    """A pattern's notes with its 'tidy' amount applied (raw timing kept in the pattern)."""
+    t = float(pat.get("tidy", 0.7))
+    g = float(pat.get("grid", 0.25))
+    out = []
+    for n in pat.get("notes", []):
+        b = n[0] + t * (round(n[0] / g) * g - n[0])
+        out.append([b] + list(n[1:]))
+    return out
+
+
+def add_routes(app: FastAPI) -> None:
+    @app.get("/blocks")
+    def page():
+        from ..runtime import code_version
+
+        html = (STATIC / "blocks.html").read_text(encoding="utf-8").replace('"/static/blocks.js"', f'"/static/blocks.js?v={code_version()}"')
+        return HTMLResponse(html, headers={"Cache-Control": "no-cache, must-revalidate"})
+
+    @app.get("/api/blocks/sounds")
+    def sounds():
+        return {"kits": [{"id": k, "name": v} for k, v in KITS.items()],
+                "drums": [{"note": k, "name": v} for k, v in DRUMS.items()],
+                "instruments": [{"id": k, "name": v[0], "family": v[1], "low": v[2], "high": v[3]} for k, v in INSTRUMENTS.items()]}
+
+    @app.get("/api/blocks/sample")
+    def sample(sound: str, pitch: int, vel: int = 100):
+        if not (sound in KITS or sound in INSTRUMENTS):
+            raise HTTPException(404, "unknown sound")
+        return FileResponse(render_sample(sound, int(pitch), int(np.clip(vel, 1, 127))), media_type="audio/wav",
+                            headers={"Cache-Control": "max-age=31536000"})
+
+    @app.get("/api/blocks/refs")
+    def refs():
+        return {"refs": references()}
+
+    @app.get("/api/blocks/ref/{slug}/{kind}/{name}")
+    def ref(slug: str, kind: str, name: str):
+        return FileResponse(ref_audio(slug, f"{kind}/{name}"), media_type="audio/ogg", headers={"Cache-Control": "max-age=86400"})
+
+    @app.get("/api/blocks/projects")
+    def projects():
+        ps = sorted((root() / "projects").glob("*.json"), key=lambda p: -p.stat().st_mtime)
+        return {"projects": [{"name": p.stem, "saved": p.stat().st_mtime} for p in ps]}
+
+    @app.get("/api/blocks/projects/{name}")
+    def load(name: str):
+        p = root() / "projects" / f"{_safe(name)}.json"
+        if not p.exists():
+            raise HTTPException(404, "no such song")
+        return json.loads(p.read_text(encoding="utf-8"))
+
+    @app.post("/api/blocks/projects/{name}")
+    def save(name: str, body: dict = Body(...)):
+        p = root() / "projects" / f"{_safe(name)}.json"
+        tmp = p.with_suffix(".tmp")
+        tmp.write_text(json.dumps(body), encoding="utf-8")
+        tmp.replace(p)
+        return {"ok": True}
+
+    @app.post("/api/blocks/transcribe")
+    async def do_transcribe(request: Request, mode: str = "drum", sr: int = 44100):
+        raw = await request.body()
+        y = np.frombuffer(raw, dtype=np.float32).copy()
+        if len(y) < sr // 4:
+            return {"notes": []}
+        return {"notes": transcribe(y, sr, "drum" if mode == "drum" else "pitch")}
+
+    @app.post("/api/blocks/import-midi")
+    async def import_midi(request: Request, bpm: float = 120.0):
+        try:
+            return {"rows": midi_to_rows(await request.body(), bpm)}
+        except Exception as e:
+            raise HTTPException(400, f"Couldn't read that MIDI file ({e}).")
+
+    @app.post("/api/blocks/export-midi")
+    def export_midi(body: dict = Body(...), row: str | None = None):
+        return Response(project_midi(body, row), media_type="audio/midi")

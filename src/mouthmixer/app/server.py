@@ -441,10 +441,11 @@ def create_app(start_worker: bool = True) -> FastAPI:
         paths["calibration"].unlink(missing_ok=True)
         return {"ok": True}
 
-    from . import make, studio
+    from . import blocks, make, studio
 
     studio.add_routes(app, lib, settings)
     make.add_routes(app, lib, paths)
+    blocks.add_routes(app)
 
     @app.exception_handler(Exception)
     async def errors(request, exc):

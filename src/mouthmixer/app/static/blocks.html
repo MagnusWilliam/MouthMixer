@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MouthMixer Blocks</title>
+<style>
+:root{--bg:#15161a;--panel:#1d1f25;--panel2:#252830;--line:#33363f;--fg:#e9e7e2;--mut:#9a978f;--acc:#e0846f;--sel:#f2c14e;--ref:#5f87c9;--rec:#e24b4a;--ok:#5dca8a}
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font:13px/1.4 system-ui,Segoe UI,sans-serif;overflow:hidden}
+button,select,input{font:inherit;color:var(--fg);background:var(--panel2);border:1px solid var(--line);border-radius:5px;padding:3px 8px}
+button{cursor:pointer}button:hover{border-color:#555}button.on{background:#3a3f4b;border-color:var(--acc);color:#fff}
+button.rec.on,#recBtn.on{background:var(--rec);border-color:var(--rec);color:#fff}input[type=range]{padding:0;width:70px;vertical-align:middle}
+#app{display:grid;grid-template-rows:auto minmax(0,1fr) 6px var(--edh,280px);height:100%}
+#top{display:flex;gap:6px;align-items:center;padding:6px 8px;background:var(--panel);border-bottom:1px solid var(--line);flex-wrap:wrap}
+#top .sep{width:1px;height:22px;background:var(--line);margin:0 4px}#pos{font-family:ui-monospace,Consolas,monospace;min-width:74px;text-align:center}
+#name{font-weight:600;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#scroll{overflow:auto;position:relative}#tl{position:relative}
+.row{display:flex;height:34px;border-bottom:1px solid var(--line)}.row.grp{height:24px;background:#1a1b20}
+.hd{position:sticky;left:0;z-index:5;width:290px;min-width:290px;overflow:hidden;background:var(--panel);border-right:1px solid var(--line);display:flex;align-items:center;gap:4px;padding:0 6px}
+.hd .nm{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;cursor:text}.hd button{padding:1px 6px;font-size:11px}.hd select{font-size:11px;padding:1px 2px;max-width:88px}.hd .nm{max-width:64px}.hd select[data-act=kit]{max-width:62px}.hd select[data-act=drum]{max-width:76px}
+.row.selrow .hd{background:#2a2d36}.lane{position:relative;flex:none}
+#ruler{position:sticky;top:0;z-index:6;display:flex;height:40px;background:var(--panel);border-bottom:1px solid var(--line)}
+#ruler .hd{flex-direction:column;align-items:flex-start;justify-content:center;font-size:11px;color:var(--mut)}
+#rl{position:relative;cursor:pointer}.bn{position:absolute;bottom:2px;font-size:10px;color:var(--mut)}.sec{position:absolute;top:2px;font-size:11px;padding:0 4px;border-left:2px solid var(--acc);color:var(--fg);cursor:pointer;white-space:nowrap}
+#loopbar{position:absolute;top:20px;height:6px;background:var(--acc);opacity:.65;border-radius:3px}
+.blk{position:absolute;top:3px;height:27px;border-radius:5px;overflow:hidden;cursor:grab;border:1px solid rgba(255,255,255,.18);font-size:11px;padding:1px 4px;color:#fff;white-space:nowrap}
+.blk.sel{outline:2px solid var(--sel);z-index:3}.blk canvas{position:absolute;left:0;top:0;pointer-events:none;opacity:.75}.blk span{position:relative;text-shadow:0 1px 2px #000}
+.refwave{position:absolute;top:4px;height:25px;background:rgba(95,135,201,.18);border-radius:3px}
+#head{position:absolute;top:0;width:2px;background:var(--sel);z-index:8;pointer-events:none}
+.gl{position:absolute;top:0;bottom:0;width:1px;background:rgba(255,255,255,.05);pointer-events:none}.gl.s{background:rgba(224,132,111,.25)}
+#split{cursor:row-resize;background:var(--line)}
+#ed{background:var(--panel);display:grid;grid-template-rows:auto minmax(0,1fr);min-height:0}
+#edbar{display:flex;gap:6px;align-items:center;padding:5px 8px;border-bottom:1px solid var(--line);flex-wrap:wrap}#edbar .mut{color:var(--mut)}
+#edbody{position:relative;overflow:auto}#edc{display:block}
+.empty{padding:20px;color:var(--mut)}
+#menu{position:fixed;z-index:50;background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:4px;display:none;min-width:150px}
+#menu div{padding:5px 10px;border-radius:4px;cursor:pointer}#menu div:hover{background:#3a3f4b}
+.dlg{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;z-index:60}
+.dlg>div{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px 20px;width:min(560px,92vw);max-height:86vh;overflow:auto}
+.dlg h2{margin:0 0 10px;font-size:18px}.dlg label{display:block;margin:8px 0 3px;color:var(--mut)}.dlg input,.dlg select{width:100%}
+.dlg .btns{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}.dlg li{margin:4px 0}
+#toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#333844;padding:8px 14px;border-radius:6px;display:none;z-index:70;max-width:80vw}
+#recmeter{width:60px;height:8px;background:#333;border-radius:4px;overflow:hidden;display:inline-block;vertical-align:middle}#recmeter i{display:block;height:100%;width:0;background:var(--ok)}
+</style></head><body>
+<div id="app">
+<div id="top">
+  <button id="fileBtn" title="New, open, import">Song ▾</button><span id="name">-</span><span id="saved" class="mut" style="color:var(--mut);font-size:11px"></span>
+  <span class="sep"></span>
+  <button id="playBtn" title="Play / stop (Space)">▶ Play</button>
+  <button id="recBtn" title="Record into the armed row (R)">● Record</button>
+  <button id="loopBtn" title="Loop the marked bars (L). Drag on the bar numbers to set them">⟲ Loop</button>
+  <button id="metBtn" title="Metronome click (M)">Click</button>
+  <button id="cntBtn" class="on" title="One bar of clicks before recording">Count-in</button>
+  <span id="pos">1.1</span><span id="tempo" style="color:var(--mut)"></span>
+  <span id="recmeter" title="Mic level"><i></i></span>
+  <span class="sep"></span>
+  <button id="undoBtn" title="Undo (Ctrl+Z)">↶</button><button id="redoBtn" title="Redo (Ctrl+Y)">↷</button>
+  <button id="zoomOut" title="Zoom out">−</button><button id="zoomIn" title="Zoom in">+</button>
+  <span class="sep"></span>
+  <button id="exportBtn">Export ▾</button><button id="syncBtn" title="Measure your mic delay once">Mic timing</button><button id="helpBtn">Help</button>
+  <a href="/" style="margin-left:auto;color:var(--mut)">MouthMixer</a>
+</div>
+<div id="scroll"><div id="tl"></div></div>
+<div id="split"></div>
+<div id="ed"><div id="edbar"></div><div id="edbody"><canvas id="edc"></canvas></div></div>
+</div>
+<div id="menu"></div>
+<div id="toast"></div>
+<div class="dlg" id="dlg"><div id="dlgIn"></div></div>
+<input type="file" id="midiFile" accept=".mid,.midi" style="display:none">
+<script src="/static/blocks.js"></script>
+</body></html>
