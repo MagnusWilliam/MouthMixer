@@ -184,6 +184,12 @@ def create_app(start_worker: bool = True) -> FastAPI:
     NO_CACHE = {"Cache-Control": "no-cache, must-revalidate"}
 
     @app.get("/")
+    def home():  # Blocks is the main screen; the older ones live on at /classic
+        from fastapi.responses import RedirectResponse
+
+        return RedirectResponse("/blocks")
+
+    @app.get("/classic")
     def index():
         from fastapi.responses import HTMLResponse
 

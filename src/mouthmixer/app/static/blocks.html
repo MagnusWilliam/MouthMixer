@@ -37,6 +37,11 @@ button.rec.on,#recBtn.on{background:var(--rec);border-color:var(--rec);color:#ff
 .dlg h2{margin:0 0 10px;font-size:18px}.dlg label{display:block;margin:8px 0 3px;color:var(--mut)}.dlg input,.dlg select{width:100%}
 .dlg .btns{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}.dlg li{margin:4px 0}
 #toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#333844;padding:8px 14px;border-radius:6px;display:none;z-index:70;max-width:80vw}
+#find{position:fixed;right:0;top:44px;bottom:0;width:min(430px,96vw);background:var(--panel);border-left:1px solid var(--line);z-index:40;display:none;flex-direction:column;box-shadow:-8px 0 24px rgba(0,0,0,.35)}
+#find .fh{padding:10px 12px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:7px}#find .tabs{display:flex;gap:4px;flex-wrap:wrap}
+#find .res{overflow:auto;flex:1;padding:6px 8px}#find .it{border:1px solid var(--line);border-radius:6px;padding:6px 8px;margin:5px 0;background:var(--panel2)}
+#find .it .nm{font-weight:600;display:block}#find .it .tg{color:var(--mut);font-size:.85em}#find .it .bt{display:flex;gap:6px;margin-top:5px;align-items:center}
+#find .warn{color:#f2c14e;font-size:.82em}#find .sc{margin-left:auto;color:var(--mut);font-size:.85em}
 #recmeter{width:60px;height:8px;background:#333;border-radius:4px;overflow:hidden;display:inline-block;vertical-align:middle}#recmeter i{display:block;height:100%;width:0;background:var(--ok)}
 </style></head><body>
 <div id="app">
@@ -54,8 +59,8 @@ button.rec.on,#recBtn.on{background:var(--rec);border-color:var(--rec);color:#ff
   <button id="undoBtn" title="Undo (Ctrl+Z)">↶</button><button id="redoBtn" title="Redo (Ctrl+Y)">↷</button>
   <button id="zoomOut" title="Zoom out">−</button><button id="zoomIn" title="Zoom in">+</button>
   <span class="sep"></span>
-  <button id="viewBtn" title="Text size, row height, panel sizes">View ▾</button><button id="exportBtn">Export ▾</button><button id="syncBtn" title="Measure your mic delay once">Mic timing</button><button id="helpBtn">Help</button>
-  <a href="/" style="margin-left:auto;color:var(--mut)">MouthMixer</a>
+  <button id="findBtn" title="Hum or beatbox a couple of bars and find established patterns that match" style="border-color:var(--acc)">🔍 Find</button><button id="viewBtn" title="Text size, row height, panel sizes">View ▾</button><button id="exportBtn">Export ▾</button><button id="syncBtn" title="Measure your mic delay once">Mic timing</button><button id="helpBtn">Help</button>
+  <a href="/classic" style="margin-left:auto;color:var(--mut)" title="MouthMixer's older screens (Make, Songs, Clips...)">Old tools</a>
 </div>
 <div id="scroll"><div id="tl"></div></div>
 <div id="split"></div>
@@ -63,6 +68,7 @@ button.rec.on,#recBtn.on{background:var(--rec);border-color:var(--rec);color:#ff
 </div>
 <div id="menu"></div>
 <div id="toast"></div>
+<div id="find"></div>
 <div class="dlg" id="dlg"><div id="dlgIn"></div></div>
 <input type="file" id="midiFile" accept=".mid,.midi" style="display:none">
 <script src="/static/blocks.js"></script>

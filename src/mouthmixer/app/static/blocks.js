@@ -120,6 +120,7 @@ function blank(name, ref) {
     rows: [], patterns: [], blocks: [], version: 1 };
 }
 function change(fn, keepRedo) {  // every edit goes through here: undo point, redraw, live engine refresh, autosave
+  if (Find.preview) clearPreview(true);
   hist.undo.push(JSON.stringify(P)); if (hist.undo.length > 100) hist.undo.shift();
   if (!keepRedo) hist.redo = [];
   fn(); after();
@@ -130,15 +131,18 @@ async function loadContents() {  // what the reference's main parts probably hol
   try { CONTENTS = (await (await api(`/api/blocks/ref/${P.ref.slug}/contents`)).json()).contents; drawTimeline(); } catch (e) {}
 }
 let saveT = null, dirty = false;
+function withoutPreview() {
+  return Object.assign({}, P, { rows: P.rows.filter(r => !r.temp), patterns: P.patterns.filter(p => !p.temp), blocks: P.blocks.filter(b => !b.temp) });
+}
 function keepLocal() {  // a copy in this window after every change: survives MouthMixer closing or crashing
-  try { localStorage.setItem("blocks-local-" + P.name, JSON.stringify(P)); } catch (e) {}
+  try { localStorage.setItem("blocks-local-" + P.name, JSON.stringify(withoutPreview())); } catch (e) {}
 }
 function save() {
   P.savedAt = Date.now(); keepLocal(); dirty = true;
   $("#saved").textContent = "saving…"; $("#saved").style.color = ""; clearTimeout(saveT);
   saveT = setTimeout(async function trySave() {
     try {
-      await api(`/api/blocks/projects/${encodeURIComponent(P.name)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(P) });
+      await api(`/api/blocks/projects/${encodeURIComponent(P.name)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(withoutPreview()) });
       dirty = false; $("#saved").textContent = "saved"; $("#saved").style.color = "";
     } catch (e) {
       $("#saved").textContent = "NOT SAVED to disk (MouthMixer not answering): your work is kept in this window, retrying…"; $("#saved").style.color = "var(--rec)";
@@ -797,6 +801,7 @@ function drawEditor() {
   if (vr && vr.kind === "audio") return drawVocalEditor(b, vr);
   if (!b) { bar_.innerHTML = `<span class="mut">Click a block to edit it here. Double-click an empty spot in a row to make a new block. Right-click a block for more.</span>`; c.width = 10; c.height = 10; return; }
   const p = pat(b.pattern), r = row(b.row), n = uses(p.id);
+  const songWarn = p.fromSong ? `<span style="color:#f2c14e" title="Fine for ideas and practice; change the notes before you release the song">⚠ from a real song: change it before release</span>` : "";
   const takes = (p.takes || []).length > 1 ? `<label class="mut">Take <select id="takeSel">${p.takes.map((t, i) => `<option value="${i}" ${i === p.take ? "selected" : ""}>${i + 1}</option>`).join("")}</select></label>` : "";
   bar_.innerHTML = `<b>${esc(p.name)}</b><span class="mut">${esc(r.name)} · bars ${b.bar + 1}-${b.bar + p.bars}${n > 1 ? ` · <b style="color:var(--sel)">shared by ${n} blocks: edits change all of them</b>` : ""}</span>
     ${n > 1 ? `<button id="uniqBtn">Make this one unique</button>` : ""}
@@ -804,7 +809,7 @@ function drawEditor() {
     ${takes}<label class="mut" title="0: exactly as you did it · 100: right on the beat">Tidy <input type="range" id="tidy" min="0" max="1" step="0.05" value="${p.tidy ?? 0.7}"></label>
     <label class="mut">Grid <select id="gridSel">${[[0.25, "1/16"], [0.5, "1/8"], [1 / 3, "triplet"], [1, "1/4"]].map(([v, l]) => `<option value="${v}" ${Math.abs((p.grid || 0.25) - v) < 1e-3 ? "selected" : ""}>${l}</option>`).join("")}</select></label>
     ${r.kind === "pitch" ? `<button id="octDn" title="Everything an octave down">Oct −</button><button id="octUp">Oct +</button><label class="mut"><input type="checkbox" id="snapKey" ${P.snapKey ? "checked" : ""}> recordings snap to the key</label>` : ""}
-    <button id="loopBlk" title="Loop this block and play">⟲ Loop it</button><button id="clearBlk">Clear notes</button>
+    <button id="loopBlk" title="Loop this block and play">⟲ Loop it</button><button id="clearBlk">Clear notes</button>${songWarn}
     <span class="mut">${isHat(r) ? "Click: add / remove a hit · drag right from a hit: open it up (longer = more open) · Shift+click: softer / louder" : r.kind === "drum" ? "Click a box: add / remove a hit · Shift+click: softer / louder" : "Click: add a note · drag: move · drag its right end: longer · right-click: delete"}</span>`;
   if (r.kind === "drum") drawSteps(b, p, r); else drawRoll(b, p, r);
 }
@@ -835,7 +840,7 @@ function drawVocalEditor(b, r) {
     <span class="mut">Vocal sound:</span><label class="mut" title="Removes rumble and mic thumps"><input type="checkbox" data-fx="lowcut" ${fx.lowcut ? "checked" : ""}> Low cut</label>
     ${sl("presence", "Presence", 0, 8, 0.5, "Clearer, more forward")}${sl("smooth", "Smooth", 0, 1, 0.05, "Evens out quiet and loud words (compression)")}
     ${sl("reverb", "Room", 0, 0.6, 0.02, "A little space around your voice (reverb)")}${sl("echo", "Echo", 0, 0.5, 0.02, "An echo in time with the song")}
-    <button id="vReset" title="Back to the starting sound">Reset sound</button>${p ? `<button id="loopBlk">⟲ Loop it</button>` : ""}`;
+    <button id="vReset" title="Back to the starting sound">Reset sound</button>${p ? `<button id="vClean" title="Take the room's echo out of this take (AI de-reverb). Your original take is kept.">✨ Clean up echo</button>` : ""}${p ? `<button id="loopBlk">⟲ Loop it</button>` : ""}`;
   const W = Math.max($("#edbody").clientWidth - 10, 300); c.width = W; c.height = 90;
   const g = c.getContext("2d"); g.fillStyle = "#1d1f25"; g.fillRect(0, 0, W, 90);
   if (!p) return;
@@ -1038,6 +1043,155 @@ $("#zoomIn").onclick = () => { zoom = Math.min(160, zoom * 1.3); drawTimeline();
 $("#zoomOut").onclick = () => { zoom = Math.max(12, zoom / 1.3); drawTimeline(); };
 $("#syncBtn").onclick = () => syncTest().catch(e => toast(e.message));
 $("#helpBtn").onclick = help;
+$("#edbar").addEventListener("click", async e => {
+  if (e.target.id !== "vClean") return;
+  const b = P.blocks.find(x => x.id === sel.block); if (!b) return; const p = pat(b.pattern), id = (p.takes || [])[p.take ?? 0]; if (!id) return;
+  if (String(id).startsWith("local-")) return toast("This take isn't saved to disk yet; try again in a moment.");
+  e.target.disabled = true; e.target.textContent = "Cleaning… (about 10-30 s)";
+  try {
+    const nid = (await (await api(`/api/blocks/clean-vocal/${id}`, { method: "POST" })).json()).id;
+    await Eng.loadAudio(nid);
+    change(() => { p.takes.push(nid); p.take = p.takes.length - 1; });
+    toast("Cleaned take added (the original is still there under Take).", 4500);
+  } catch (err) { toast("Couldn't clean it: " + err.message, 5000); drawEditor(); }
+});
+
+// ------------------------------------------------------------------ Find: hum or beatbox -> established patterns
+const Find = { open: false, kind: "drums", src: "all", style: "", likeRef: true, query: null, at: 0, results: [], preview: null, busy: false };
+const KIND_NAMES = { drums: "Drums", bass: "Bass", chords: "Chords", melody: "Melody", riff: "Riff" };
+const KIND_SOUND = { bass: "sfz:bass_finger@ptt", chords: "sfz:piano@cyn", melody: "synth:epiano_cyn", riff: "sfz:tenor_sax@ptt" };
+const SRC_NAMES = { all: "Everything", free: "Free to use only", groove: "Real drummers", song: "From real songs", made: "Made here (progressions, bass)" };
+$("#findBtn").onclick = () => { Find.open = !Find.open; renderFind(); };
+function renderFind() {
+  const el = $("#find"); el.style.display = Find.open ? "flex" : "none"; if (!Find.open) { clearPreview(); return; }
+  const styles = Find.kind === "drums" ? ["", "funk", "jazz", "rock", "hiphop", "soul", "latin", "pop", "reggae", "afrobeat", "punk", "blues", "fill"] :
+    Find.kind === "chords" || Find.kind === "bass" ? ["", "minor", "major", "persona colours", "stabs", "held", "push", "walking", "octave funk", "disco octaves"] : [""];
+  el.innerHTML = `<div class="fh">
+    <div style="display:flex;align-items:center;gap:8px"><b style="font-size:1.1em">Find patterns</b><span style="flex:1"></span><button id="fClose">✕</button></div>
+    <div class="tabs">${Object.entries(KIND_NAMES).map(([k, n]) => `<button data-kind="${k}" class="${Find.kind === k ? "on" : ""}">${n}</button>`).join("")}</div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap">
+      <button id="fHum" class="${Find.busy ? "on" : ""}" style="border-color:var(--rec)">● ${Find.kind === "drums" ? "Beatbox" : "Hum"} 2 bars</button>
+      <button id="fBlock" title="Use the selected block's notes as the search">From selected block</button>
+      <button id="fBrowse" title="No search: just show patterns of this kind">Browse</button></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+      <select id="fSrc">${Object.entries(SRC_NAMES).map(([k, n]) => `<option value="${k}" ${Find.src === k ? "selected" : ""}>${n}</option>`).join("")}</select>
+      ${styles.length > 1 ? `<select id="fStyle">${styles.map(x => `<option value="${x}" ${Find.style === x ? "selected" : ""}>${x || "Any style"}</option>`).join("")}</select>` : ""}
+      ${P.ref ? `<label class="mut"><input type="checkbox" id="fRef" ${Find.likeRef ? "checked" : ""}> like my reference</label>` : ""}</div>
+    <span class="mut" style="font-size:.85em">${Find.query ? `Matching your ${Find.kind === "drums" ? "beat" : "notes"} (${Find.query.length} found). Results are ranked by how close they are.` : "Hum / beatbox over the song (it plays, with a bar of clicks first), or browse."} ▶ previews over your song; + Use adds it as a block.</span></div>
+    <div class="res">${Find.results.length ? Find.results.map((r, i) => `<div class="it" data-i="${i}"><span class="nm">${esc(r.name)}</span>
+      <span class="tg">${esc((r.tags || []).join(" · "))}${r.bpm ? ` · ${Math.round(r.bpm)} BPM` : ""}</span>
+      ${r.src === "song" ? `<div class="warn">⚠ from a real song: great for ideas, change it before releasing</div>` : ""}
+      <div class="bt"><button data-act="fprev">${Find.preview && Find.preview.id === r.id ? "■ Stop" : "▶ Preview"}</button><button data-act="fuse" style="border-color:var(--ok)">+ Use</button><span class="sc">${Math.round(r.score)}% match</span></div></div>`).join("")
+      : `<div class="empty">${Find.busy ? "Listening…" : "No results yet."}</div>`}</div>`;
+}
+$("#find").addEventListener("click", async e => {
+  const t = e.target;
+  if (t.id === "fClose") { Find.open = false; return renderFind(); }
+  if (t.dataset.kind) { Find.kind = t.dataset.kind; Find.query = null; Find.results = []; Find.style = ""; clearPreview(); renderFind(); return search(); }
+  if (t.id === "fBrowse") { Find.query = null; return search(); }
+  if (t.id === "fBlock") {
+    const b = P.blocks.find(x => x.id === sel.block); if (!b) return toast("Select a block first.");
+    const p = pat(b.pattern), r = row(b.row);
+    Find.query = tidyNotes(p).filter(n => n[0] < 8).map(n => [n[0], n[1], r.kind === "drum" ? r.drum : n[2], n[3]]);
+    Find.at = b.bar; return search();
+  }
+  if (t.id === "fHum") return humForFind();
+  const it = t.closest(".it"); if (!it) return; const res = Find.results[+it.dataset.i];
+  if (t.dataset.act === "fprev") return Find.preview && Find.preview.id === res.id ? clearPreview() : previewPattern(res);
+  if (t.dataset.act === "fuse") return usePattern(res);
+});
+$("#find").addEventListener("change", e => {
+  if (e.target.id === "fSrc") Find.src = e.target.value;
+  if (e.target.id === "fStyle") Find.style = e.target.value;
+  if (e.target.id === "fRef") Find.likeRef = e.target.checked;
+  search();
+});
+async function search() {
+  try {
+    const r = await (await api("/api/blocks/find", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ kind: Find.kind, query: Find.query, tonic: P.tonic, mode: P.mode, src: Find.src, style: Find.style,
+        ref: Find.likeRef && P.ref ? P.ref.slug : null, n: 40 }) })).json();
+    Find.results = r.results;
+    if (!r.ready) toast("The pattern library is still being built: only part of it is searchable yet.", 4000);
+  } catch (e) { toast("Search failed: " + e.message); }
+  renderFind();
+}
+async function humForFind() {
+  if (Find.busy) return;
+  await Eng.init();
+  try { await Rec.arm(); } catch (e) { return toast("Couldn't use the microphone: " + e.message, 5000); }
+  if (Rec.latencyMs == null && !(await syncTest(true))) return;
+  const a = Eng.loop.on ? Eng.loop.a : Math.floor(Eng.cursor / 4) * 4, span = 8, keep = Object.assign({}, Eng.loop);
+  Find.busy = true; Find.at = a / 4; renderFind(); clearPreview();
+  Rec.chunks = []; Rec.on = true; Eng.loop = { on: false, a: keep.a, b: keep.b };
+  Eng.rebuild(); Eng.play(a, { countIn: true }); toast(`After the clicks: ${Find.kind === "drums" ? "beatbox" : "hum"} for 2 bars.`, 3000);
+  await new Promise(res => { const w = () => (Eng.beatNow() >= a + span + 0.3 || !Eng.playing) ? res() : setTimeout(w, 50); setTimeout(w, 300); });
+  Rec.on = false; Eng.stop(); Eng.loop = keep;
+  const ch = Rec.chunks; Find.busy = false;
+  if (!ch.length) { renderFind(); return toast("Nothing recorded."); }
+  const sr = Eng.ctx.sampleRate, t0 = ch[0].t, y = new Float32Array(Math.ceil((ch[ch.length - 1].t - t0) * sr) + 4096);
+  for (const c of ch) y.set(c.d, Math.round((c.t - t0) * sr));
+  const lat = Rec.latency() / 1000, q = [];
+  if (Find.kind === "drums") {
+    const hits = (await (await api(`/api/blocks/beatbox?sr=${sr}`, { method: "POST", body: y.buffer })).json()).hits;
+    for (const h of hits) { const b = Eng.beatAt(t0 + h[0] - lat).beat - a; if (b > -0.2 && b < span) q.push([Math.max(0, b), 0.25, h[2], h[1]]); }
+  } else {
+    const ns = (await (await api(`/api/blocks/transcribe?mode=pitch&sr=${sr}`, { method: "POST", body: y.buffer })).json()).notes;
+    for (const n of ns) { const b = Eng.beatAt(t0 + n[0] - lat).beat - a; if (b > -0.2 && b < span) q.push([Math.max(0, b), n[1] / spb(), Math.round(n[2]), n[3]]); }
+  }
+  if (!q.length) { renderFind(); return toast("No sounds heard: is the mic on? (watch the green level bar)", 4000); }
+  Find.query = q; search();
+}
+function clearPreview(quiet) {
+  if (!Find.preview) return;
+  P.rows = P.rows.filter(r => !r.temp); P.patterns = P.patterns.filter(p => !p.temp); P.blocks = P.blocks.filter(b => !b.temp);
+  if (Find.preview.loop) Eng.loop = Find.preview.loop;
+  Find.preview = null; if (!quiet) { Eng.stop(); Eng.rebuild(); drawTimeline(); renderFind(); }
+}
+async function patternNotes(res) {
+  const center = Find.query && Find.kind !== "drums" ? Find.query.map(n => n[2]).sort((a, b) => a - b)[Math.floor(Find.query.length / 2)] : "";
+  return (await (await api(`/api/blocks/pattern/${res.id}?tonic=${P.tonic}&mode=${P.mode}${center !== "" ? `&center=${center}` : ""}`)).json()).notes;
+}
+const DRUM_ROW_NOTE = n => ({ 35: 36, 44: 42, 40: 38, 37: 38 }[n] || n);
+function rowsFor(kind, notes, temp) {  // the rows a pattern goes on: drums one row per drum, anything else one row
+  if (kind === "drums") {
+    const kit = (P.rows.find(r => r.kind === "drum" && !r.temp) || {}).sound || "kit:ptt", by = {};
+    for (const n of notes) { const d = DRUM_ROW_NOTE(n[2]); (by[d] = by[d] || []).push(d === 42 && n[2] === 46 ? [n[0], 0.5, 42, n[3]] : [n[0], d === 42 ? 0.25 : 0.25, d, n[3]]); }
+    return Object.entries(by).map(([d, ns]) => {
+      d = +d; let r = temp ? null : P.rows.find(x => x.kind === "drum" && x.drum === d);
+      if (!r) { r = { id: uid(), kind: "drum", name: (S.drums.find(x => x.note === d) || { name: "Drum " + d }).name, sound: kit, drum: d, vol: 0.8, temp: temp || undefined }; P.rows.push(r); }
+      return [r, ns];
+    });
+  }
+  const selRow = row(sel.row);
+  let r = !temp && selRow && selRow.kind === "pitch" ? selRow : null;
+  if (!r) { r = { id: uid(), kind: "pitch", name: KIND_NAMES[kind], sound: selRow && selRow.kind === "pitch" ? selRow.sound : KIND_SOUND[kind], vol: 0.8, temp: temp || undefined }; P.rows.push(r); }
+  return [[r, notes]];
+}
+async function previewPattern(res) {
+  clearPreview(true); await Eng.init();
+  const notes = await patternNotes(res), keep = Object.assign({}, Eng.loop);
+  for (const [r, ns] of rowsFor(Find.kind, notes, true)) {
+    const p = { id: uid(), name: "Preview", row: r.id, bars: 2, notes: ns, tidy: 0, grid: 0.25, temp: true };
+    P.patterns.push(p); P.blocks.push({ id: uid(), row: r.id, pattern: p.id, bar: Find.at, temp: true });
+  }
+  Find.preview = { id: res.id, loop: keep };
+  Eng.loop = { on: true, a: Find.at * 4, b: Find.at * 4 + 8 };
+  Eng.rebuild(); await Promise.all(Object.values(Eng.buf)); drawTimeline(); renderFind();
+  Eng.play(Eng.loop.a);
+}
+async function usePattern(res) {
+  const notes = await patternNotes(res); clearPreview(true);
+  change(() => {
+    let first = null;
+    for (const [r, ns] of rowsFor(Find.kind, notes, false)) {
+      const p = { id: uid(), name: res.name.slice(0, 60), row: r.id, bars: 2, notes: ns, tidy: 0, grid: 0.25, fromSong: res.src === "song" || undefined };
+      P.patterns.push(p); const b = { id: uid(), row: r.id, pattern: p.id, bar: Find.at }; P.blocks.push(b); first = first || b;
+    }
+    if (first) { sel.block = first.id; sel.row = first.row; }
+  });
+  toast(`Added at bar ${Find.at + 1}. It's a normal block: edit it, copy it (Ctrl+D), make it unique…`, 4000);
+}
 $("#fileBtn").onclick = e => menu(e, [["New song…", newDialog], ["Open…", openDialog], ["Import MIDI into this song…", () => $("#midiFile").click()],
   ["Song settings (tempo, key)…", settingsDialog], ["Restore a backup…", restoreDialog]]);
 async function restoreDialog() {
@@ -1179,12 +1333,36 @@ async function exportWav() {
 }
 function download(blob, name) { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
 function help() {
-  dlg(`<h2>How it works</h2><ol>
+  dlg(`<h2>Help</h2><p><b>Something not right?</b> Pick what you're hearing:</p>
+    <details><summary><b>My voice sounds echoed / like a room</b></summary><ol>
+      <li>Get close: about a fist (10-15 cm) from the mic. Close up, your voice is much louder than the room's echo.</li>
+      <li>Soften the room: sing facing a wardrobe full of clothes, or hang a duvet / blanket behind and around you. Hard walls make the echo.</li>
+      <li>Turn off any effects / "enhancements" for the mic in Windows (Sound settings → your mic → Properties).</li>
+      <li>Then select the vocal block and press <b>✨ Clean up echo</b>: an AI takes the room out of the take (your original stays under Take).</li>
+      <li>Add space back on purpose with <b>Room</b> and <b>Echo</b>: a dry take plus a little reverb sounds like a studio; a roomy take doesn't.</li></ol></details>
+    <details><summary><b>My voice is quiet</b></summary><ol>
+      <li>Watch the green bar at the top while you sing your loudest line: it should reach about two-thirds, never the end.</li>
+      <li>Too low? Windows Sound settings → Input → your mic → raise Volume. Then get a little closer.</li>
+      <li>Blocks also evens each take out on playback, and the <b>Your parts</b> "All" slider turns everything you made up at once.</li></ol></details>
+    <details><summary><b>My recording is late / early</b></summary><ol>
+      <li>Do <b>Mic timing</b> (top bar) with the headphones you record with. Do it again whenever you change headphones (Bluetooth adds a lot of delay).</li>
+      <li>For an old take: select its block, set <b>Timing</b> in the editor (−200 ms moves it earlier).</li></ol></details>
+    <details><summary><b>What I hummed / beatboxed comes out jumbled</b></summary><ol>
+      <li>Use <b>🔍 Find</b>: hum or beatbox 2 bars, and pick a clean, established pattern that matches its shape (melody, bass, chords, riff or drums). It goes in as a normal, editable block.</li>
+      <li>Or keep your take and raise <b>Tidy</b> in the editor (pulls timing onto the beat), or Shift+drag a box to select stray notes and press Delete.</li>
+      <li>For beats: record each drum on its own row (kick row, snare row…), it's far cleaner than all at once.</li></ol></details>
+    <details><summary><b>Nothing plays / I can't hear something</b></summary><ol>
+      <li>Check the row's <b>M</b> (mute) and <b>S</b> (solo) buttons, and both <b>All</b> volume sliders.</li>
+      <li>The original's parts only play when switched <b>On</b>.</li>
+      <li>A brand-new sound may skip its first note while it loads; press play again.</li></ol></details>
+    <details><summary><b>It sounds distorted</b></summary><ol><li>Lower the mic level in Windows (the green bar shouldn't hit the end), and lower the loudest rows' volume.</li></ol></details>
+    <h2 style="margin-top:16px">How it works</h2><ol>
     <li><b>Song ▾ → New song</b>, pick a reference (e.g. Pull the Trigger). Its parts appear at the top: switch on the ones you want to hear. What's on also plays while you record, for timing.</li>
     <li><b>+ Drum</b> adds one drum (kick, snare, hi-hat…): one row each, so you record each drum on its own. <b>+ Instrument</b> adds a melody, bass, horns… row; pick its sound.</li>
     <li>Drag on the bar numbers to mark a few bars (that's the loop). Press a row's <b>●</b>, then <b>Record</b> (R). One bar of clicks, then the loop plays round and round: do your part each time; every time round is a take. Press Record again to stop.</li>
     <li>Your part appears as a <b>block</b>. Click it to edit it below: drums on a step grid, notes on a piano roll. <b>Tidy</b> moves your timing toward the beat. <b>Take</b> picks another time round.</li>
     <li>In the editor, <b>Shift+drag</b> a box to select notes (Shift+click a note: add / remove it; Ctrl+A: all). Drag a selected note to move them all; <b>Ctrl+C</b>, point where they should go, <b>Ctrl+V</b>; Delete removes them. With the mouse over the editor these keys work on notes, over the blocks on blocks.</li>
+    <li><b>🔍 Find</b>: hum or beatbox 2 bars over the song (or use a selected block, or just browse), and get established patterns that match: drums from real drummers, chords and bass made for Persona-style songs, and parts from thousands of real songs (marked ⚠: change those before releasing). ▶ previews it over your song; + Use adds it as a block.</li>
     <li>Select several blocks: <b>Shift+click</b> or <b>Ctrl+click</b> them, or <b>drag a box</b> on empty space (Ctrl+A: all, Esc: none). Then <b>Ctrl+D</b> duplicates them after themselves, drag moves them, Ctrl+drag copies them, <b>Ctrl+C / Ctrl+V</b> pastes them at the playhead, Delete removes them.</li>
     <li>Build the song: <b>drag</b> a block to move it, <b>Ctrl+drag</b> to copy it (copies stay linked: fix one, all change), right-click for <b>Make unique</b>, delete, loop. A short block laid over a longer one plays instead of it there: that's how you add <b>fills</b> and transitions.</li>
     <li>Everything plays live: edit while it loops. <b>Space</b> play/stop, <b>R</b> record, <b>L</b> loop, <b>M</b> click, <b>Ctrl+Z</b> undo, <b>Ctrl+D</b> duplicate, <b>Delete</b>.</li>

@@ -456,6 +456,73 @@ def transcribe(y: np.ndarray, sr: int, mode: str) -> list[list[float]]:
             for n in notes if n.duration >= 0.05]
 
 
+def my_sounds():
+    """Your calibrated beatbox sounds (kick / snare / hats), if you've recorded them (MouthMixer's own, or the kit's)."""
+    from ..analysis import beatbox as BB
+
+    for p in (config.paths()["calibration"], ROOT_REPO / "listening/kits/safety-off/record/my_sounds.json"):
+        try:
+            c = BB.Calibration(Path(p))
+            if c.ready:
+                return c
+        except Exception:
+            pass
+    return None
+
+
+ROOT_REPO = Path(__file__).resolve().parents[3]
+
+
+def beatbox_notes(y: np.ndarray, sr: int) -> list[list[float]]:
+    """A beatbox recording -> [t, velocity, GM drum note] (kick 36, snare 38, hat 42, open hat 46)."""
+    from ..analysis import beatbox as BB
+
+    cal = my_sounds()
+    return [[round(h.onset, 4), int(h.velocity), BB.GM.get(h.name, 38)] for h in BB.transcribe(y, sr, cal)]
+
+
+def adapt(pat: dict, tonic: int, mode: str, center: float | None) -> list[list[float]]:
+    """A library pattern's notes for your song: into its key (patterns are stored relative to their own tonic), then
+    moved by octaves so its middle sits where you hummed (or the usual register for that kind of part)."""
+    ns = [list(n) for n in pat["notes"]]
+    if pat["kind"] == "drums":
+        return ns
+    ns = [[n[0], n[1], n[2] + tonic, n[3]] for n in ns]
+    want = center if center is not None else {"bass": 40, "chords": 60, "melody": 72, "riff": 64}.get(pat["kind"], 60)
+    mid = float(np.median([n[2] for n in ns]))
+    k = round((want - mid) / 12)
+    return [[n[0], n[1], int(n[2] + 12 * k), n[3]] for n in ns]
+
+
+def clean_vocal(aid: str) -> str:
+    """A vocal take with the room's echo taken out (UVR De-Echo De-Reverb), saved as a new take; returns its id."""
+    import shutil
+    import tempfile
+    import uuid
+
+    from audio_separator.separator import Separator
+
+    src = root() / "audio" / f"{re.sub(r'[^a-f0-9]', '', aid)}.wav"
+    if not src.exists():
+        raise HTTPException(404, "no such recording")
+    with tempfile.TemporaryDirectory() as tmp:
+        sep = Separator(model_file_dir=str(config.home() / "models" / "separator"), output_dir=tmp, output_format="WAV")
+        # UVR De-Echo De-Reverb: measured on a pro vocal with a room added, it took the echo out completely (the
+        # MelBand Roformer de-reverb left it untouched)
+        sep.load_model(model_filename="UVR-DeEcho-DeReverb.pth")
+        sep.separate(str(src))
+        dry = next((f for f in Path(tmp).glob("*.wav") if re.search(r"no.?reverb", f.name, re.I)), None)
+        if not dry:
+            raise HTTPException(500, "the clean-up made no dry track")
+        import soundfile as sf
+
+        y, sr = sf.read(dry)
+        y = y.mean(axis=1) if y.ndim > 1 else y
+        new = uuid.uuid4().hex[:12]
+        (root() / "audio" / f"{new}.wav").write_bytes(_wav(np.clip(y, -1, 1).astype(np.float32), int(sr)))
+    return new
+
+
 def midi_to_rows(data: bytes, bpm: float) -> list[dict]:
     """A MIDI file -> one row per track: drums split per drum note (one layer each), others as instrument rows."""
     import pretty_midi
@@ -631,6 +698,42 @@ def add_routes(app: FastAPI) -> None:
         if not p.exists():
             raise HTTPException(404, "no such recording")
         return FileResponse(p, media_type="audio/wav", headers={"Cache-Control": "max-age=31536000"})
+
+    @app.post("/api/blocks/find")
+    def find_patterns(body: dict = Body(...)):
+        from . import patterns as Pt
+
+        ref = body.get("ref")
+        rg = rb = None
+        if ref:
+            q = config.home() / "analysis" / re.sub(r"[^a-z0-9-]", "", ref) / "quick.json"
+            if q.exists():
+                j = json.loads(q.read_text())
+                rb = float(j.get("bpm") or 0) or None
+                rg = {k: v.get("pattern", "") for k, v in j.get("drums", {}).items()}
+        return {"results": Pt.find(body.get("kind", "drums"), body.get("query") or None, song_tonic=int(body.get("tonic", 0)),
+                                   song_mode=body.get("mode", "minor"), src=body.get("src", "all"), style=body.get("style", ""),
+                                   ref_groove=rg, ref_bpm=rb, n=int(body.get("n", 40))),
+                "ready": (Pt.root() / "info.json").exists()}
+
+    @app.get("/api/blocks/pattern/{pid}")
+    def pattern_get(pid: str, tonic: int = 0, mode: str = "minor", center: float | None = None):
+        from . import patterns as Pt
+
+        p = Pt.get(pid)
+        if not p:
+            raise HTTPException(404, "no such pattern")
+        return {"id": pid, "kind": p["kind"], "name": p["name"], "src": p["src"], "tags": p.get("tags", []),
+                "notes": adapt(p, tonic, mode, center)}
+
+    @app.post("/api/blocks/beatbox")
+    async def do_beatbox(request: Request, sr: int = 44100):
+        y = np.frombuffer(await request.body(), dtype=np.float32).copy()
+        return {"hits": beatbox_notes(y, sr) if len(y) > sr // 4 else []}
+
+    @app.post("/api/blocks/clean-vocal/{aid}")
+    def do_clean(aid: str):
+        return {"id": clean_vocal(aid)}
 
     @app.post("/api/blocks/import-midi")
     async def import_midi(request: Request, bpm: float = 120.0):
