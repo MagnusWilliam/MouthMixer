@@ -38,6 +38,13 @@ DRUMS = {36: "Kick", 38: "Snare", 40: "Rimshot", 39: "Clap", 37: "Side stick", 4
 INSTRUMENTS = {
     "sfz:piano@cyn": ("Grand piano", "keys", 21, 108), "synth:epiano_cyn": ("Electric piano (FM)", "keys", 28, 100),
     "sfz:rhodes": ("Rhodes", "keys", 28, 103), "synth:organ_cyn@cyn": ("Organ", "keys", 36, 96),
+    "sfz:rhodes_tape": ("Rhodes (tape, warm)", "keys", 28, 103), "sfz:piano_old": ("Old piano (detuned)", "keys", 21, 108),
+    "sfz:piano_radio": ("Radio piano (lo-fi)", "keys", 21, 108), "sfz:piano_prepared": ("Prepared piano", "keys", 21, 108),
+    "ekey:wurli": ("Wurlitzer (gritty e-piano)", "keys", 36, 96), "ekey:clav": ("Clavinet (funky)", "keys", 36, 84),
+    "ekey:celesta": ("Celesta", "keys", 60, 108), "ekey:musicbox": ("Music box", "keys", 60, 108),
+    "ekey:toy": ("Toy piano", "keys", 55, 100), "ekey:vibes": ("Vibraphone", "keys", 53, 89), "ekey:bells": ("Bells (FM)", "keys", 48, 96),
+    "synth:organ_jazz": ("Jazz organ", "keys", 36, 96), "synth:organ_gospel": ("Gospel organ", "keys", 36, 96),
+    "synth:organ_rock": ("Rock organ (driven)", "keys", 36, 96), "synth:organ_soft": ("Soft organ", "keys", 36, 96),
     "sfz:bass_finger@ptt": ("Bass (fingered)", "bass", 23, 64), "sfz:bass_stac": ("Bass (short)", "bass", 23, 64),
     "sfz:swagbass": ("Bass (round)", "bass", 28, 64), "synth:sub_bass": ("Synth bass", "bass", 24, 60),
     "sfz:tenor_sax@ptt": ("Tenor sax", "horns", 44, 75), "sfz:trumpet_ff@ptt": ("Trumpet (bright)", "horns", 52, 86),
@@ -139,6 +146,51 @@ def persona_kits() -> dict:
             for slug, k in json.loads(p.read_text()).items()}
 
 
+def synth_key(kind: str, pitch: int, vel: int, sr: int = SR, dur: float = 2.6) -> np.ndarray:
+    """Synthesized keyboards: struck bars and tines (celesta, music box, toy piano, vibraphone), FM bells, and the funk
+    keys (Wurlitzer: a tine with odd harmonics and some grit; Clavinet: a bright plucked string through a closing
+    filter). One note, stereo."""
+    from scipy.signal import butter, sosfilt
+
+    t = np.arange(int(dur * sr)) / sr
+    f = 440.0 * 2 ** ((pitch - 69) / 12)
+    v = vel / 127
+    w = lambda m: np.sin(2 * np.pi * f * m * t)
+    rng = np.random.default_rng(pitch * 3 + vel)
+    if kind == "celesta":
+        y = w(1) * np.exp(-t * 2.2) + 0.25 * w(4) * np.exp(-t * 14) + 0.12 * w(2.02) * np.exp(-t * 6)
+    elif kind == "musicbox":  # metal tines: inharmonic partials, the high ones gone fast
+        y = w(1) * np.exp(-t * 1.6) + 0.45 * w(2.76) * np.exp(-t * 7) + 0.18 * w(5.4) * np.exp(-t * 14)
+    elif kind == "toy":
+        y = (w(1) + 0.6 * w(2.71) * np.exp(-t * 5) + 0.3 * w(4.95) * np.exp(-t * 11)) * np.exp(-t * 3.2) * (1 + 0.004 * w(0.0))
+    elif kind == "vibes":  # a bar with the motor's tremolo
+        y = (w(1) + 0.18 * w(4) * np.exp(-t * 8)) * np.exp(-t * 0.9) * (1 - 0.35 * (0.5 + 0.5 * np.sin(2 * np.pi * 5.5 * t)))
+    elif kind == "bells":  # FM: the brightness rings away
+        idx = 4.5 * np.exp(-t * 2.5) * (0.6 + 0.4 * v)
+        y = np.sin(2 * np.pi * f * t + idx * np.sin(2 * np.pi * 4.007 * f * t)) * np.exp(-t * 1.3)  # 1:4 keeps the pitch (3.5 put it an octave low)
+    elif kind == "wurli":
+        ph = 2 * np.pi * f * t
+        y = np.tanh((1.2 + 1.3 * v) * (np.sin(ph + 1.2 * np.exp(-t * 6) * np.sin(ph)) + 0.25 * np.sin(3 * ph) * np.exp(-t * 3))) * np.exp(-t * 0.9)
+    elif kind == "clav":
+        saw = 2 * ((f * t) % 1) - 1
+        pulse = np.sign(np.sin(2 * np.pi * f * t) - 0.5)
+        x = 0.6 * saw + 0.4 * pulse
+        cut = 600 + (5000 + 4000 * v) * np.exp(-t * 9)  # a filter that closes as the note dies
+        y = np.zeros_like(x); lo = 0.0
+        a = 1 - np.exp(-2 * np.pi * cut / sr)
+        for i in range(len(x)):
+            lo += a[i] * (x[i] - lo); y[i] = lo
+        y = y * np.exp(-t * 2.6)
+    else:
+        y = w(1) * np.exp(-t * 2)
+    att = np.minimum(1, t / 0.003)
+    y = y * att + 0.02 * rng.uniform(-1, 1, len(t)) * np.exp(-t * 300) * (kind in ("celesta", "musicbox", "toy", "vibes"))
+    if kind != "clav":
+        y = sosfilt(butter(1, 30, "highpass", fs=sr, output="sos"), y)
+    y = y / (np.abs(y).max() + 1e-9) * (0.3 + 0.7 * v)
+    return np.stack([y, y]).astype(np.float32)
+
+
 def render_sample(sound: str, pitch: int, vel: int) -> Path:
     if sound.startswith("pkit:"):  # a matched kit: each drum comes from the kit whose sound was closest
         k = persona_kits().get(sound)
@@ -160,6 +212,8 @@ def render_sample(sound: str, pitch: int, vel: int) -> Path:
         rng = np.random.default_rng(pitch * 131 + vel)
         if sound.startswith("edrum:"):
             y = electronic_drum(sound.split(":", 1)[1], pitch, vel)
+        elif sound.startswith("ekey:"):
+            y = synth_key(sound.split(":", 1)[1], pitch, vel)
         elif sound.startswith("kit:"):
             y = I.render(sound, [(0.0, 0.2, pitch, vel)], 1.6, rng)
         else:
