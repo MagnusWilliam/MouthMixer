@@ -1,8 +1,10 @@
 """Cozy game music (Tomodachi Life / Bee Swarm Simulator feel) for small Roblox games: two melodies, many moods.
-Arrangements follow docs/COZY_MUSIC_RESEARCH.md: real mallets (marimba, xylophone, glockenspiel, kalimba), ukulele and
+Each theme comes in two instrument sets on the same notes: "Toybox" (docs/COZY_MUSIC_RESEARCH.md: xylophone, glockenspiel,
+kalimba, toy piano, ukulele and
 acoustic guitar strums, recorder / ocarina / accordion / clarinet leads, hand percussion (claps, woodblock, shakers,
 claves) on a soft kick; day themes fast and bright, the second section lifted a whole step, night slowed to a waltz,
-danger themes in minor with the drums stripped or driving. Every theme is a seamless loop (rendered twice; the second
+danger themes in minor with the drums stripped or driving) and "Undertale" (docs/UNDERTALE_MUSIC_RESEARCH.md: a
+plain General MIDI soundfont, 12.5% / 25% pulse and triangle waves, a standard GM kit). Every theme is a seamless loop (rendered twice; the second
 pass carries the first pass's tails into its start), plus two short jingles, all levelled to the same loudness. Also
 writes each theme's MIDI (open it in Blocks with Song > Import MIDI to change it) and the listening page.
 Usage: python tools/cozy_music.py [out folder]
@@ -17,7 +19,9 @@ import pretty_midi
 
 from mouthmixer.app import blocks as B  # the synthesized keyboards (celesta, music box, toy piano, vibes, bells)
 from mouthmixer.arrange import instruments as I
+from mouthmixer.arrange import render as R
 from mouthmixer.arrange import styles  # noqa: F401
+from mouthmixer.arrange.arranger import Track
 from mouthmixer.arrange.render import write_audio
 from mouthmixer.studio import refkit as K
 
@@ -171,6 +175,13 @@ def drums(bars=8, style="cozy", swing=0.0):
             out += [(o, .3, 77, 100), (o + 0.5, .3, 77, 78)]
             if bar % 2:
                 out += [(o + 2, .5, 69, 90)]
+        elif style in ("gm", "gm_soft"):  # a plain kit (Undertale's STANDARD 1): kick, snare, eighth hats, a tom fill
+            soft = style == "gm_soft"
+            sn = 37 if soft else 38
+            out += [(o, .2, 36, 80), (o + 2, .2, 36, 72), (o + 1, .2, sn, 84), (o + 3, .2, sn, 88)]
+            out += [(o + k * 0.5, .1, 42, 62 if k % 2 else 78) for k in range(8)]
+            if fill and not soft:
+                out += [(o + 3 + k * 0.25, .2, [50, 48, 47, 45][k], 86) for k in range(4)]
         elif style == "night":  # a triangle at the top of every four (3/4) bars
             if bar % 4 == 0:
                 out += [(bar * 3, .5, 81, 70)]
@@ -184,74 +195,134 @@ def drums(bars=8, style="cozy", swing=0.0):
     return out
 
 
-# ---- the themes: name -> (bpm, beats, parts [(instrument, notes, gain dB)], meter, description)
+# ---- the themes: name -> (bpm, beats, meter, {instrument set: ([(instrument, notes, gain dB)], description)})
+# Two instrument sets per theme, same notes: "Toybox" (real toy-band instruments, no marimba) and "Undertale" (a plain
+# General MIDI soundfont, chip pulses and a GM kit, after docs/UNDERTALE_MUSIC_RESEARCH.md).
 def themes():
     T = {}
-    up = 2  # the second half lifted a whole step (C -> D)
-    T["01 Main - Daytime"] = (132, 64, [
-        ("sfz:marimba", melody(MAIN, 0, 100), 0), ("sfz:glockenspiel", melody(MAIN, 24, 80, every=2), -11),
-        ("sfz:recorder", at(melody(MAIN, 12 + up, 92), 32), -2),
-        ("sfz:xylophone", at(melody(MAIN, 12 + up, 80, every=2), 32), -9),
-        ("gtr:sfz:ukulele", chords(MAIN_CHORDS, "strum", low=60, vel=80) + at(chords(MAIN_CHORDS, "strum", up, 60, 80), 32), -6),
-        ("sfz:strings_pizz", at(chords(MAIN_CHORDS, "offbeat", up, 67, 70), 32), -14),
-        ("sfz:basses_pizz", bass(MAIN_CHORDS, "hop") + at(bass(MAIN_CHORDS, "hop", up), 32), -4),
-        ("kit:cozy", drums(16, "cozy"), -7)], 4,
-        "The main melody, fast and bright: marimba (a glockenspiel on top), then a whole step up on recorder and "
-        "xylophone; strummed ukulele, pizzicato strings and basses, claps, shaker and woodblock.")
-    T["02 Shop - Menu"] = (112, 32, [
-        ("sfz:xylophone", melody(MAIN, 12, 90, swing=0.16), -1), ("sfz:accordion", chords(MAIN_CHORDS, "offbeat", 0, 55, 60, 0.16), -9),
-        ("sfz:tuba_stac", bass(MAIN_CHORDS, "hop", vel=84), -6), ("kit:cozy", drums(8, "shop", 0.16), -10)], 4,
-        "The main melody swung and relaxed: soft xylophone, accordion off-beats, an oom-pah tuba, woodblock, claves "
-        "and a small shaker.")
-    T["03 Night"] = (88, 24, [
-        ("ekey:musicbox", melody(waltz(MAIN), 12, 84), -2), ("sfz:celesta_real", melody(waltz(MAIN), 0, 70, every=2), -10),
-        ("sfz:folk_harp", chords(MAIN_CHORDS, "waltz", 0, 60, 58, bar_len=3), -7),
-        ("sfz:violins", chords(MAIN_CHORDS, "held", low=55, vel=40, bar_len=3), -19),
-        ("kit:cozy", drums(8, "night"), -18)], 3,
-        "The main melody as a slow waltz (3/4, like Tomodachi Life's night map): music box and celesta, folk harp, soft strings, "
-        "a triangle now and then, no drums.")
-    T["04 Darkness - Cave"] = (76, 32, [
-        ("sfz:kalimba", melody(SECOND, -12, 88), -2), ("sfz:ocarina", melody(SECOND, 12, 70, every=3), -12),
-        ("sfz:cellos", bass(SECOND_CHORDS, "long", 0, 70), -8),
-        ("sfz:violins", chords(SECOND_CHORDS, "held", low=52, vel=35), -20), ("kit:cozy", drums(8, "dark"), -10)], 4,
-        "The second melody low and careful in A minor: kalimba, a distant ocarina, cellos, a log-drum heartbeat.")
-    T["05 Boss battle"] = (150, 32, [
-        ("synth:chip_pulse", melody(SECOND, 0, 100), -7), ("sfz:xylophone_hard", melody(SECOND, 12, 90), -9),
-        ("sfz:trumpet_stac", chords(SECOND_CHORDS, "stab", low=57, vel=96), -9),
-        ("sfz:bass_finger@ptt", bass(SECOND_CHORDS, "drive"), -3), ("kit:cozy", drums(8, "boss"), -6)], 4,
-        "The second melody fast in A minor: chiptune lead doubled by hard xylophone, brass stabs, driving bass, "
-        "drums with claps and a tom run.")
-    T["06 Exploring"] = (116, 32, [
-        ("sfz:recorder", melody(to_major(SECOND), 12, 90), -3), ("sfz:marimba", melody(to_major(SECOND), 0, 84, every=2), -9),
-        ("gtr:sfz:acoustic_guitar", chords(MAIN_CHORDS, "strum", low=52, vel=74), -8),
-        ("sfz:bass_finger@ptt", bass(MAIN_CHORDS, "hop"), -6), ("kit:cozy", drums(8, "explore"), -9)], 4,
-        "The second melody turned major: recorder lead, marimba answers, strummed acoustic guitar, claves and shaker.")
+    up = 2  # Daytime's second half lifted a whole step (C -> D)
+    both = lambda f: f() + [(b + 32, l, p, v) for b, l, p, v in f(up)]  # noqa: E731
+    T["01 Main - Daytime"] = (132, 64, 4, {
+        "Toybox": ([
+            ("ekey:toy", melody(MAIN, 0, 100), -1), ("sfz:glockenspiel", melody(MAIN, 24, 80, every=2), -12),
+            ("sfz:recorder", at(melody(MAIN, 12 + up, 92), 32), -2),
+            ("sfz:xylophone", at(melody(MAIN, 12 + up, 80, every=2), 32), -9),
+            ("gtr:sfz:ukulele", both(lambda s=0: chords(MAIN_CHORDS, "strum", s, 60, 80)), -6),
+            ("sfz:strings_pizz", at(chords(MAIN_CHORDS, "offbeat", up, 67, 70), 32), -14),
+            ("sfz:basses_pizz", both(lambda s=0: bass(MAIN_CHORDS, "hop", s)), -4), ("kit:cozy", drums(16, "cozy"), -7)],
+            "Toy piano with a glockenspiel on top, then a whole step up on recorder and xylophone; strummed ukulele, "
+            "pizzicato strings and basses, claps, shaker and woodblock."),
+        "Undertale": ([
+            ("gm:piano", melody(MAIN, 0, 100), -1), ("gm:glockenspiel", melody(MAIN, 12, 84, every=2), -12),
+            ("synth:chip_pulse", at(melody(MAIN, 12 + up, 96), 32), -6),
+            ("gm:vibraphone", at(melody(MAIN, up, 80, every=2), 32), -10),
+            ("gm:pizzicato", both(lambda s=0: chords(MAIN_CHORDS, "offbeat", s, 60, 72)), -10),
+            ("gm:synth_bass", both(lambda s=0: bass(MAIN_CHORDS, "hop", s, 88)), -5), ("gm:kit:standard", drums(16, "gm"), -8)],
+            "Snowdin-style: GM piano with a glockenspiel, then a 25% pulse lead and vibraphone a whole step up; "
+            "pizzicato off-beats, a synth bass, the standard GM kit.")})
+    T["02 Shop - Menu"] = (112, 32, 4, {
+        "Toybox": ([
+            ("sfz:xylophone", melody(MAIN, 12, 90, swing=0.16), -1),
+            ("sfz:accordion", chords(MAIN_CHORDS, "offbeat", 0, 55, 60, 0.16), -9),
+            ("sfz:tuba_stac", bass(MAIN_CHORDS, "hop", vel=84), -6), ("kit:cozy", drums(8, "shop", 0.16), -10)],
+            "Swung and relaxed: soft xylophone, accordion off-beats, an oom-pah tuba, woodblock, claves, a small shaker."),
+        "Undertale": ([
+            ("sfz:clarinet", melody(MAIN, 0, 92), -2), ("gm:glockenspiel", melody(MAIN, 12, 80, every=3), -13),
+            ("gm:pizzicato", chords(MAIN_CHORDS, "offbeat", 0, 60, 70), -10),
+            ("gm:slow_strings", chords(MAIN_CHORDS, "held", low=55, vel=50), -17),
+            ("gm:synth_bass", bass(MAIN_CHORDS, "hop", vel=86), -6), ("gm:kit:standard", drums(8, "gm_soft"), -12)],
+            "Like Undertale's Shop: clarinet lead, a few glockenspiel notes, pizzicato, slow strings, synth bass.")})
+    T["03 Night"] = (88, 24, 3, {
+        "Toybox": ([
+            ("ekey:musicbox", melody(waltz(MAIN), 12, 84), -2),
+            ("sfz:celesta_real", melody(waltz(MAIN), 0, 70, every=2), -10),
+            ("sfz:folk_harp", chords(MAIN_CHORDS, "waltz", 0, 60, 58, bar_len=3), -7),
+            ("sfz:violins", chords(MAIN_CHORDS, "held", low=55, vel=40, bar_len=3), -19), ("kit:cozy", drums(8, "night"), -18)],
+            "A slow waltz (3/4, like Tomodachi Life's night map): music box and celesta, folk harp, soft strings."),
+        "Undertale": ([
+            ("gm:music_box", melody(waltz(MAIN), 12, 90), -1),
+            ("gm:nylon_guitar", chords(MAIN_CHORDS, "waltz", 0, 55, 62, bar_len=3), -6),
+            ("gm:slow_strings", chords(MAIN_CHORDS, "held", low=55, vel=45, bar_len=3), -18)],
+            "Like Undertale's Home: GM music box over a nylon guitar waltz and slow strings, no drums.")})
+    T["04 Darkness - Cave"] = (76, 32, 4, {
+        "Toybox": ([
+            ("sfz:kalimba", melody(SECOND, -12, 88), -2), ("sfz:ocarina", melody(SECOND, 12, 70, every=3), -12),
+            ("sfz:cellos", bass(SECOND_CHORDS, "long", 0, 70), -8),
+            ("sfz:violins", chords(SECOND_CHORDS, "held", low=52, vel=35), -20), ("kit:cozy", drums(8, "dark"), -10)],
+            "Low and careful in A minor: kalimba, a distant ocarina, cellos, a log-drum heartbeat."),
+        "Undertale": ([
+            ("gm:sine_lead", melody(SECOND, 0, 84), -4), ("gm:sine_lead", melody(SECOND, 12, 60), -14),
+            ("gm:piano", chords(SECOND_CHORDS, "held", low=52, vel=50), -12),
+            ("synth:chip_triangle", bass(SECOND_CHORDS, "long", 12, 80), -6),
+            ("gm:strings", chords(SECOND_CHORDS, "held", low=57, vel=40), -19)],
+            "Ruins-style: a sine 'flute' on two octaves, soft piano chords, a triangle-wave bass, strings.")})
+    T["05 Boss battle"] = (150, 32, 4, {
+        "Toybox": ([
+            ("sfz:xylophone_hard", melody(SECOND, 12, 100), -3), ("sfz:recorder", melody(SECOND, 12, 80, every=2), -12),
+            ("sfz:trumpet_stac", chords(SECOND_CHORDS, "stab", low=57, vel=96), -9),
+            ("sfz:tuba_stac", bass(SECOND_CHORDS, "drive", vel=96), -4), ("kit:cozy", drums(8, "boss"), -6)],
+            "Fast in A minor: hard xylophone lead, brass stabs, a driving tuba, drums with claps and a tom run."),
+        "Undertale": ([
+            ("synth:chip_pulse", melody(SECOND, 0, 100), -5), ("synth:chip_thin", melody(SECOND, 12, 80), -14),
+            ("gm:xylophone", melody(SECOND, 12, 86, every=2), -12),
+            ("gm:brass_section", chords(SECOND_CHORDS, "stab", low=57, vel=92), -11),
+            ("gm:tuba", bass(SECOND_CHORDS, "drive", vel=96), -5), ("gm:kit:standard", drums(8, "boss"), -6)],
+            "Bonetrousle-style: 25% pulse lead with a 12.5% pulse an octave up, xylophone, brass stabs, tuba, GM kit.")})
+    T["06 Exploring"] = (116, 32, 4, {
+        "Toybox": ([
+            ("sfz:recorder", melody(to_major(SECOND), 12, 90), -3),
+            ("sfz:glockenspiel", melody(to_major(SECOND), 12, 78, every=2), -12),
+            ("gtr:sfz:acoustic_guitar", chords(MAIN_CHORDS, "strum", low=52, vel=74), -8),
+            ("sfz:basses_pizz", bass(MAIN_CHORDS, "hop"), -5), ("kit:cozy", drums(8, "explore"), -9)],
+            "The second melody in major: recorder lead, glockenspiel answers, strummed acoustic guitar, claves, shaker."),
+        "Undertale": ([
+            ("gm:vibraphone", melody(to_major(SECOND), 0, 96), -1),
+            ("gm:xylophone", melody(to_major(SECOND), 12, 80, every=2), -11),
+            ("gm:pizzicato", chords(MAIN_CHORDS, "offbeat", 0, 60, 70), -10),
+            ("gm:piano", chords(MAIN_CHORDS, "held", low=55, vel=45), -15),
+            ("gm:synth_bass", bass(MAIN_CHORDS, "hop"), -6), ("gm:kit:standard", drums(8, "gm"), -10)],
+            "Snowdin Town-style: vibraphone and xylophone, pizzicato, soft piano, synth bass, the standard GM kit.")})
     return T
 
 
 def jingles():
     win = [(0, .25, 67), (.25, .25, 72), (.5, .25, 76), (.75, 1.25, 79), (2.25, .25, 77), (2.5, .25, 79), (2.75, 2, 84)]
     lose = [(0, .5, 72), (.5, .5, 71), (1, .5, 69), (1.5, 1, 68), (2.5, 2.5, 64)]
-    return {"07 Victory jingle": (120, 0, [("sfz:xylophone_hard", [(b, l, p, 100) for b, l, p in win], 0),
-                                          ("sfz:glockenspiel", [(b, l, p + 12, 80) for b, l, p in win], -10),
-                                          ("gtr:sfz:ukulele", [(t, .4 if t < 2.75 else 2, p, 84) for t in (.75, 2.75) for p in (60, 64, 67, 72)], -6),
-                                          ("kit:cozy", [(2.75, .2, 49, 90), (2.75, .2, 36, 90), (.75, .2, 39, 90), (2.75, .2, 39, 100)], -8)], 4,
-                                   "Win: hard xylophone and glockenspiel, a ukulele strum, claps and a cymbal."),
-            "08 Game over jingle": (90, 0, [("sfz:clarinet", [(b, l, p - 12, 90) for b, l, p in lose], 0),
-                                            ("sfz:bassoon_stac", [(b, min(l, .5), p - 24, 80) for b, l, p in lose], -10),
-                                            ("sfz:accordion", [(2.5, 2.5, p, 60) for p in (57, 60, 64)], -9)], 4,
-                                    "Lose: a sliding-down clarinet with a bassoon below, over a held accordion chord.")}
+    W = lambda shift, vel: [(b, l, p + shift, vel) for b, l, p in win]  # noqa: E731
+    return {
+        "07 Victory jingle": (120, 0, 4, {
+            "Toybox": ([
+                ("sfz:xylophone_hard", W(0, 100), 0), ("sfz:glockenspiel", W(12, 80), -10),
+                ("gtr:sfz:ukulele", [(t, .4 if t < 2.75 else 2, p, 84) for t in (.75, 2.75) for p in (60, 64, 67, 72)], -6),
+                ("kit:cozy", [(2.75, .2, 49, 90), (2.75, .2, 36, 90), (.75, .2, 39, 90), (2.75, .2, 39, 100)], -8)],
+                "Hard xylophone and glockenspiel, a ukulele strum, claps and a cymbal."),
+            "Undertale": ([
+                ("synth:chip_pulse", W(0, 100), -2), ("synth:chip_triangle", W(-24, 90), -6),
+                ("gm:piano", [(2.75, 2, p, 80) for p in (60, 64, 67, 72)], -8),
+                ("gm:kit:standard", [(2.75, .2, 49, 100), (2.75, .2, 36, 100)], -9)],
+                "A pulse-wave fanfare over a triangle bass, a piano chord and a crash.")}),
+        "08 Game over jingle": (90, 0, 4, {
+            "Toybox": ([
+                ("sfz:clarinet", [(b, l, p - 12, 90) for b, l, p in lose], 0),
+                ("sfz:bassoon_stac", [(b, min(l, .5), p - 24, 80) for b, l, p in lose], -10),
+                ("sfz:accordion", [(2.5, 2.5, p, 60) for p in (57, 60, 64)], -9)],
+                "A sliding-down clarinet with a bassoon below, over a held accordion chord."),
+            "Undertale": ([
+                ("gm:piano", [(b, l, p, 84) for b, l, p in lose], 0),
+                ("gm:slow_strings", [(1.5, 3.5, p, 60) for p in (57, 60, 64)], -10),
+                ("gm:music_box", [(2.5, 2.5, 76, 70)], -12)],
+                "A falling piano line over slow strings, a music-box note at the end.")})}
 
 
 def render(parts, bpm, beats, loop):
     spb = 60 / bpm
-    total = beats * spb * (2 if loop else 1) + 3.0
+    total = beats * spb * (3 if loop else 1) + 3.0
     mix = np.zeros((2, int(total * SR)), np.float32)
     rng = np.random.default_rng(1)
     for inst, notes, gain in parts:
         ns = [(b * spb, max(0.05, l * spb), p, v) for b, l, p, v in notes]
         if loop:
-            ns += [(t + beats * spb, l, p, v) for t, l, p, v in ns]
+            ns += [(t + k * beats * spb, l, p, v) for k in (1, 2) for t, l, p, v in ns]
         if inst.startswith("ekey:"):  # the synthesized keyboards come from the Blocks studio's sample renders
             import soundfile as sf
 
@@ -266,6 +337,9 @@ def render(parts, bpm, beats, loop):
                     env[cut:] = np.linspace(1, 0, n - cut)
                 i = int(t * SR)
                 y[:, i:i + n] += smp[:, :n] * env * (v / 110)
+        elif inst.startswith("gm:"):  # General MIDI from GeneralUser GS ("gm:square_lead", "gm:kit:tr808")
+            beat_notes = [(b + k * beats, l, p, v) for k in ((0, 1, 2) if loop else (0,)) for b, l, p, v in notes]
+            y = R.render_track(Track(inst, "lead", inst[3:], beat_notes), bpm, total, rng)
         else:
             y = I.render(K.register(inst), ns, total, rng)
             y = np.asarray(y, np.float32)
@@ -288,7 +362,13 @@ def render(parts, bpm, beats, loop):
         mix = Limiter(threshold_db=-3, release_ms=80)(raw * g, SR) * np.float32(10 ** (-1 / 20))  # ceiling -1 dBFS
         g *= 10 ** (LEVEL_DB / 20) / (np.sqrt(np.mean(part(mix) ** 2)) + 1e-9)
     keep = part(mix)
-    if loop:  # the second pass: it starts with the first pass's tails, so it loops without a click or a gap
+    if loop:  # the middle of three passes: it starts with the first pass's tails, so it loops without a gap; its
+        # first 20 ms fade in from what followed its own end (the third pass's start), so the loop point is seamless
+        # even where a part's timing is humanised differently on each pass
+        f = int(0.02 * SR)
+        r = np.linspace(0, 1, f, dtype=np.float32)
+        keep = keep.copy()
+        keep[:, :f] = keep[:, :f] * r + mix[:, 2 * a:2 * a + f] * (1 - r)
         mix = keep
     else:
         f = min(int(0.02 * SR), mix.shape[1])
@@ -322,36 +402,49 @@ def midi(parts, bpm, meter, path):
 
 
 def page(info):
-    rows = "".join(
-        f'<tr><td><b>{html.escape(i["name"][3:])}</b><br><span class="m">{html.escape(i["desc"])}</span></td>'
-        f'<td>{i["bpm"]} BPM{" (3/4)" if i["meter"] == 3 else ""}<br>{i["seconds"]} s{" loop" if i["loop"] else ""}</td>'
-        f'<td><audio controls{" loop" if i["loop"] else ""} src="{html.escape(i["name"])}.ogg"></audio></td><td></td></tr>'
-        for i in info)
+    rows = []
+    for name in dict.fromkeys(i["theme"] for i in info):
+        vs = [i for i in info if i["theme"] == name]
+        v0 = vs[0]
+        players = "".join(
+            f'<div><b>{html.escape(i["set"])}</b> <span class="m">{html.escape(i["desc"])}</span><br>'
+            f'<audio controls{" loop" if i["loop"] else ""} src="{html.escape(i["file"])}.ogg"></audio></div>' for i in vs)
+        rows.append(f'<tr><td><b>{html.escape(name[3:])}</b><br><span class="m">{v0["bpm"]} BPM'
+                    f'{" (3/4)" if v0["meter"] == 3 else ""}, {v0["seconds"]} s{" loop" if v0["loop"] else ""}</span></td>'
+                    f'<td>{players}</td><td></td></tr>')
     return ('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
             '<title>Cozy game music</title>\n<style>body{font:15px/1.5 system-ui;background:#f6f4ef;color:#1d1c1a;'
-            'max-width:900px;margin:24px auto;padding:0 16px}\n@media (prefers-color-scheme:dark){body{background:#161513;'
+            'max-width:980px;margin:24px auto;padding:0 16px}\n@media (prefers-color-scheme:dark){body{background:#161513;'
             'color:#ece8df}td{border-color:#38352f!important}}\ntable{border-collapse:collapse;width:100%}td{border:1px solid '
-            '#ddd8cc;padding:8px;vertical-align:top}.m{color:#888;font-size:.9em}audio{width:260px;max-width:100%}</style>\n'
-            '<h1>Cozy game music</h1><p class="m">Tomodachi Life / Bee Swarm Simulator style (research: '
-            'docs/COZY_MUSIC_RESEARCH.md): two melodies in different moods. The players loop like the game would. '
-            'Files (.ogg) upload straight to Roblox (set the Sound\'s Looped = true for the themes); all are levelled '
-            'to the same loudness. The .mid next to each opens in Blocks (Song &#9662; &rarr; Import MIDI) to change notes '
-            'or instruments.</p>\n<table><tr><th>Theme</th><th></th><th>Listen</th><th>Your note</th></tr>' + rows +
-            '</table>\n')
+            '#ddd8cc;padding:8px;vertical-align:top}td div{margin-bottom:10px}.m{color:#888;font-size:.9em}'
+            'audio{width:300px;max-width:100%}</style>\n'
+            '<h1>Cozy game music</h1><p class="m">Two melodies in different moods, each theme in two instrument sets with '
+            'the same notes: <b>Toybox</b> (toy piano, glockenspiel, recorder, ukulele, accordion, hand percussion; '
+            'research: docs/COZY_MUSIC_RESEARCH.md) and <b>Undertale</b> (a plain General MIDI soundfont, chip pulse waves, '
+            'a standard drum kit; research: docs/UNDERTALE_MUSIC_RESEARCH.md). The players loop like the game would. '
+            'Files (.ogg) upload straight to Roblox (set the Sound\'s Looped = true for the themes); all are levelled to the '
+            'same loudness. The .mid next to each opens in Blocks (Song &#9662; &rarr; Import MIDI).</p>\n'
+            '<table><tr><th>Theme</th><th>Listen</th><th>Your note</th></tr>' + "".join(rows) + '</table>\n')
 
 
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
+    for old in OUT.glob("*.*"):  # files from earlier versions of the set (names without an instrument set)
+        if old.suffix in (".ogg", ".mid") and " - Toybox" not in old.stem and " - Undertale" not in old.stem:
+            old.unlink()
     info = []
-    for name, (bpm, beats, parts, meter, desc) in {**themes(), **jingles()}.items():
+    for name, (bpm, beats, meter, sets) in {**themes(), **jingles()}.items():
         loop = "jingle" not in name
-        beats = beats or max(b + l for _, ns, _ in parts for b, l, p, v in ns) + 1
-        y = render(parts, bpm, beats, loop)
-        write_audio(y, OUT / f"{name}.ogg")
-        midi(parts, bpm, meter, OUT / f"{name}.mid")
-        rms, pk, jump = check(y, loop)
-        info.append({"name": name, "bpm": bpm, "meter": meter, "seconds": round(y.shape[1] / SR, 1), "loop": loop,
-                     "desc": desc, "rms_db": rms, "peak_db": pk, "loop_jump": jump})
-        print(name, bpm, "BPM", round(y.shape[1] / SR, 1), "s", "rms", rms, "peak", pk, "loop jump", jump, flush=True)
+        for set_name, (parts, desc) in sets.items():
+            n = beats or max(b + l for _, ns, _ in parts for b, l, p, v in ns) + 1
+            y = render(parts, bpm, n, loop)
+            file = f"{name} - {set_name}"
+            write_audio(y, OUT / f"{file}.ogg")
+            midi(parts, bpm, meter, OUT / f"{file}.mid")
+            rms, pk, jump = check(y, loop)
+            info.append({"theme": name, "set": set_name, "file": file, "bpm": bpm, "meter": meter,
+                         "seconds": round(y.shape[1] / SR, 1), "loop": loop, "desc": desc, "rms_db": rms, "peak_db": pk,
+                         "loop_jump": jump})
+            print(file, bpm, "BPM", round(y.shape[1] / SR, 1), "s", "rms", rms, "peak", pk, "loop jump", jump, flush=True)
     (OUT / "info.json").write_text(json.dumps(info, indent=1))
     (OUT / "index.html").write_text(page(info), encoding="utf-8")

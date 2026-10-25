@@ -301,6 +301,8 @@ def chip(notes, total_sec: float, voice: str = "pulse", rng=None) -> np.ndarray:
         else:
             x = np.where(ph < duty, 1.0, -1.0)
         env = np.minimum(1.0, 0.55 + 0.45 * np.exp(-t / 0.08))
+        k = min(m, int(0.002 * SR))  # a 2 ms attack: the waves start at full height, which clicked on every note
+        env[:k] *= np.linspace(0, 1, k)
         off = int(length * SR)
         if off < m:
             env[off:] *= np.linspace(1, 0, m - off)
