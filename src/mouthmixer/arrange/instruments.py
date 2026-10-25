@@ -32,6 +32,7 @@ def root() -> Path:
 
 
 VSCO = "VSCO-2-CE"
+VCSL = "VCSL"
 # key: (source, GM fallback, family, low, high, gain, credit)
 # source: an .sfz path, ("folder", path, file filter), ("bbb", articulation layers) or ("perc", map name)
 SAMPLED: dict[str, dict] = {
@@ -108,6 +109,53 @@ SAMPLED: dict[str, dict] = {
     "sfz:weresax": {"src": "Weresax/Weresax/Programs/Sax.sfz", "gm": "alto_sax", "family": "reed", "range": (49, 80)},
     "sfz:swagbass": {"src": "Swagbass/Swagbass/swagbass_clean.sfz", "gm": "finger_bass", "family": "bass",
                      "range": (28, 67)},
+    # Cozy-game instruments (2026-10-25, docs/COZY_MUSIC_RESEARCH.md): FreePats and VCSL, all CC0 (see INSTRUMENTS.md)
+    "sfz:ukulele": {"src": "FreePats/Ukulele/Ukulele 20260811.sfz", "gm": "ukulele", "family": "guitar", "range": (58, 84)},
+    "sfz:accordion": {"src": "FreePats/Accordion/PRESET Button Accordion HN tuned.sfz", "gm": "accordion", "family": "reed",
+                      "range": (47, 91)},
+    "sfz:clarinet": {"src": "FreePats/Clarinet/Clarinet-20190818.sfz", "gm": "clarinet", "family": "reed", "range": (50, 91)},
+    "sfz:recorder": {"src": "FreePats/Recorder/Recorder-20201205.sfz", "gm": "recorder", "family": "wind", "range": (72, 98)},
+    "sfz:acoustic_guitar": {"src": "FreePats/SteelGuitar/FSS-SteelStringGuitar-small-20200521.sfz", "gm": "steel_guitar",
+                            "family": "guitar", "range": (40, 86)},
+    "sfz:marimba": {"src": ("folder", f"{VCSL}/Idiophones/Struck Idiophones/Marimba", "_med_"), "gm": "marimba",
+                    "family": "mallet", "range": (45, 96)},
+    "sfz:xylophone": {"src": ("folder", f"{VCSL}/Idiophones/Struck Idiophones/Xylophone/Soft Mallets", "_ff_"),
+                      "gm": "xylophone", "family": "mallet", "range": (65, 108)},
+    "sfz:xylophone_hard": {"src": ("folder", f"{VCSL}/Idiophones/Struck Idiophones/Xylophone/Hard Mallets", "_ff_"),
+                           "gm": "xylophone", "family": "mallet", "range": (65, 108)},
+    "sfz:glockenspiel": {"src": ("folder", f"{VCSL}/Idiophones/Struck Idiophones/Glockenspiel", "glock_soft"),
+                         "gm": "glockenspiel", "family": "mallet", "range": (79, 108)},
+    "sfz:vibraphone": {"src": ("folder", f"{VCSL}/Idiophones/Struck Idiophones/Vibraphone/Soft Mallets", ""),
+                       "gm": "vibraphone", "family": "mallet", "range": (53, 89)},
+    "sfz:kalimba": {"src": ("folder", f"{VCSL}/Idiophones/Plucked Idiophones/Kalimba, Kenya", ""), "gm": "kalimba",
+                    "family": "mallet", "range": (47, 84)},
+    "sfz:hand_chimes": {"src": ("folder", f"{VCSL}/Idiophones/Struck Idiophones/Hand Chimes", ""), "gm": "tubular_bells",
+                        "family": "mallet", "range": (57, 89)},
+    "sfz:ocarina": {"src": ("folder", f"{VCSL}/Aerophones/Edge-blown Aerophones/Ocarina, Small/Sustain", ""),
+                    "gm": "ocarina", "family": "wind", "range": (69, 93)},
+    "sfz:soprano_recorder": {"src": ("folder", f"{VCSL}/Aerophones/Edge-blown Aerophones/Baroque Soprano Recorder/Sustain", ""),
+                             "gm": "recorder", "family": "wind", "range": (72, 98)},
+    "sfz:harmonica": {"src": ("folder", f"{VCSL}/Aerophones/Free Aerophones/Harmonica-Hohner-Special20-C/Sustains/Normal", ""),
+                      "gm": "harmonica", "family": "reed", "range": (60, 96)},
+    "sfz:folk_harp": {"src": ("folder", f"{VCSL}/Chordophones/Composite Chordophones/Folk Harp", ""), "gm": "harp",
+                      "family": "strings", "range": (34, 92)},
+    # VSCO-2 CE woodwinds and tuba (CC0) and Sonatina Symphonic Orchestra (CC Sampling Plus 1.0), 2026-10-25
+    "sfz:tuba": {"src": ("folder", f"{VSCO}/Brass/Tuba/sus", ""), "gm": "tuba", "family": "brass", "range": (28, 58)},
+    "sfz:tuba_stac": {"src": ("folder", f"{VSCO}/Brass/Tuba/stac", ""), "gm": "tuba", "family": "brass", "range": (28, 58)},
+    "sfz:bassoon": {"src": ("folder", f"{VSCO}/Woodwinds/Bassoon/sus", ""), "gm": "bassoon", "family": "reed", "range": (34, 72)},
+    "sfz:bassoon_stac": {"src": ("folder", f"{VSCO}/Woodwinds/Bassoon/stac", ""), "gm": "bassoon", "family": "reed",
+                         "range": (34, 72)},
+    "sfz:oboe": {"src": ("folder", f"{VSCO}/Woodwinds/Oboe/Vib", ""), "gm": "oboe", "family": "reed", "range": (58, 91)},
+    "sfz:clarinet_stac": {"src": ("folder", f"{VSCO}/Woodwinds/Clarinet/stac", ""), "gm": "clarinet", "family": "reed",
+                          "range": (50, 91)},
+    "sfz:celesta_real": {"src": "SSO/Sonatina Symphonic Orchestra/Percussion/Celeste.sfz", "gm": "celesta", "family": "mallet",
+                         "range": (60, 108)},
+    "sfz:strings_pizz": {"src": "SSO/Sonatina Symphonic Orchestra/Strings - Performance/All Strings Pizzicato.sfz",
+                         "gm": "pizzicato", "family": "strings", "range": (28, 96)},
+    "sfz:basses_pizz": {"src": "SSO/Sonatina Symphonic Orchestra/Strings - Performance/Basses Pizzicato.sfz",
+                        "gm": "pizzicato", "family": "bass", "range": (28, 60)},
+    "sfz:celli_pizz": {"src": "SSO/Sonatina Symphonic Orchestra/Strings - Performance/Celli Pizzicato.sfz",
+                       "gm": "pizzicato", "family": "strings", "range": (36, 76)},
 }
 # Variants: (base instrument, character, detune in cents per note)
 VARIANTS = {"sfz:rhodes_tape": ("sfz:rhodes", "tape", 0), "sfz:piano_radio": ("sfz:piano", "radio", 0),
@@ -145,6 +193,9 @@ KIT_VARIANTS = {
     "kit:band": ("kit:unruly", {38: {"src": "Frankensnare/Programs/06-14x5maple.sfz", "key": 38, "max_len": 0.5}}, "band"),
     # a dry, tight disco kit (School Days' four on the floor)
     "kit:disco": ("kit:unruly", {38: {"src": "Frankensnare/Programs/11-14x8birch.sfz", "key": 38, "max_len": 0.3}}, "disco"),
+    # cozy-game kit: the soft room kit plus VCSL hand percussion (claps, woodblock, claves, shakers, sleigh bells)
+    "kit:cozy": ("kit:muldjord", {n: {"src": ("perc", "cozy"), "key": n} for n in (39, 54, 56, 69, 70, 75, 76, 77, 81, 82, 83)},
+                 None),
 }
 def kit_from_choice(path: Path) -> dict:
     """Parts for a kit chosen and toned piece by piece against a reference (kick 36, snare 38, closed hat 42)."""
@@ -175,7 +226,6 @@ for _f in (Path(__file__).resolve().parents[3] / "assets" / "tone").glob("*_drum
     KITS["kit:" + _f.stem[:-6]] = dict(KITS["kit:unruly"], parts={**KITS["kit:unruly"]["parts"], **kit_from_choice(_f)},
                                         bus=None)
 # GM percussion notes for the hand percussion kit (VCSL, CC0).
-VCSL = "VCSL"
 PERC = {
     60: ("Membranophones/Struck Membranophones/Bongos", "BongoH_Hit1"),
     61: ("Membranophones/Struck Membranophones/Bongos", "BongoL_Hit1"),
@@ -188,6 +238,19 @@ PERC = {
     81: ("Idiophones/Struck Idiophones/Triangles", "Triangle1_Hit_"),  # open triangle
     82: ("Idiophones/Struck Idiophones/Shaker, Small", "Mid_ShakerHighFaster"),
 }
+# the cozy-game hand percussion (kit:cozy) on GM notes
+COZY_PERC = {
+    39: ("Idiophones/Struck Idiophones/Claps", "Clap_rr"),
+    54: PERC[54], 81: PERC[81], 82: PERC[82],
+    56: ("Idiophones/Struck Idiophones/Cowbells", "Cowbell1_Hit"),
+    69: ("Idiophones/Struck Idiophones/Shaker, Large", "LShaker_Shake1D"),  # cabasa slot: a shake
+    70: ("Idiophones/Struck Idiophones/Shaker, Large", "LShaker_Hit"),  # maracas slot: a short shaker hit
+    75: ("Idiophones/Struck Idiophones/Claves", "Claves1_Hit"),
+    76: ("Idiophones/Struck Idiophones/Woodblock", "wood_click3"),  # hi wood block
+    77: ("Idiophones/Struck Idiophones/Slit Drum", "LogDrumHi_MedM"),  # low wood block: the log drum
+    83: ("Idiophones/Struck Idiophones/Sleigh Bells", "Sleighbells_Hit"),
+}
+PERC_MAPS = {"latin": PERC, "cozy": COZY_PERC}
 
 _NOTE_RE = re.compile(r"_([A-G]#?)(-?\d)(?:_v(\d+))?(?:_(?:rr|RR)?(\d+))?(?=[_.])", re.I)
 
@@ -202,9 +265,11 @@ def folder_sfz(folder: Path, name_filter: str = "") -> str:
         m = _NOTE_RE.search(p.name)
         if not m:
             continue
-        # VSCO names middle C "C3" (the Yamaha convention); note_number reads C4 = 60. Without this every VSCO
+        # VSCO and VCSL name middle C "C3" (the Yamaha convention; VCSL measured 2026-10-25); note_number reads
+        # C4 = 60. Without this every VSCO
         # instrument played an octave high (found 2026-10-16 when the user heard the strings "WAYYY too high").
-        key = sampler.note_number(m[1].lower() + m[2]) + (12 if "VSCO" in str(folder) and "Harp" not in str(folder) else 0)
+        yamaha = ("VSCO" in str(folder) and "Harp" not in str(folder)) or "VCSL" in str(folder)
+        key = sampler.note_number(m[1].lower() + m[2]) + (12 if yamaha else 0)
         files.setdefault((key, int(m[3] or 1)), []).append(p.name)
     if not files:
         return ""
@@ -226,10 +291,10 @@ def folder_sfz(folder: Path, name_filter: str = "") -> str:
     return "\n".join(out) + "\n"
 
 
-def perc_sfz(base: Path) -> str:
+def perc_sfz(base: Path, mapping: dict = PERC) -> str:
     """The hand percussion kit (bongos, congas, tambourine, triangles, shaker) on GM percussion notes."""
     out = []
-    for key, (folder, prefix) in PERC.items():
+    for key, (folder, prefix) in mapping.items():
         d = base / folder
         names = sorted(p.name for p in d.glob(f"{prefix}*.wav"))
         by_v: dict[int, list[str]] = {}
@@ -279,9 +344,10 @@ def _materialise(src, home: Path) -> Path | None:
         base = home / VCSL
         if not base.exists():
             return None
-        out = base / "_mm_latin.sfz"
+        name = src[1] if src[1] in PERC_MAPS else "latin"
+        out = base / f"_mm_{name}.sfz"
         if not out.exists():
-            out.write_text(perc_sfz(base))
+            out.write_text(perc_sfz(base, PERC_MAPS[name]))
         return out
     return None
 
@@ -556,7 +622,7 @@ _PART_CACHE: dict = {}
 def _part_instrument(src: str | None, base_src, cc: dict | None):
     k = (src or str(base_src), tuple(sorted((cc or {}).items())))
     if k not in _PART_CACHE:
-        p = root() / src if src else _materialise(base_src, root())
+        p = _materialise(src or base_src, root()) if not isinstance(src, str) else root() / src
         try:
             _PART_CACHE[k] = sampler.Instrument(p, cc=cc) if p and p.exists() else None
         except (ValueError, OSError):

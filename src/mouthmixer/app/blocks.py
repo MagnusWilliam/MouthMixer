@@ -29,11 +29,14 @@ SR = 44100
 
 # drum sounds: a kit and the General MIDI note it plays; a drum layer is one of these
 KITS = {"kit:ptt": "Live kit (Pull the Trigger)", "kit:cyn": "Night kit (Color Your Night)", "kit:unruly": "Punchy kit",
-        "kit:muldjord": "Room kit", "kit:break": "Breakbeat kit (tight steel snare)", "kit:band": "Band kit (warm maple snare)",
+        "kit:muldjord": "Room kit", "kit:cozy": "Cozy kit (room kit + claps, woodblock, shakers, bells)","kit:break": "Breakbeat kit (tight steel snare)", "kit:band": "Band kit (warm maple snare)",
         "kit:disco": "Disco kit (deep birch snare)", "kit:chip": "8-bit kit (retro game)",
         "edrum:808": "808 (electronic, deep boom)", "edrum:house": "House (909-style, punchy)", "edrum:lofi": "Lo-fi (dusty electronic)"}
 DRUMS = {36: "Kick", 38: "Snare", 40: "Rimshot", 39: "Clap", 37: "Side stick", 42: "Hi-hat", 46: "Open hi-hat",
-         51: "Ride", 49: "Crash", 50: "Tom high", 47: "Tom mid", 45: "Tom low"}
+         51: "Ride", 49: "Crash", 50: "Tom high", 47: "Tom mid", 45: "Tom low",
+         # hand percussion (Cozy kit)
+         76: "Woodblock", 77: "Log drum", 75: "Claves", 70: "Shaker hit", 69: "Shaker shake", 82: "Small shaker",
+         54: "Tambourine", 81: "Triangle", 83: "Sleigh bells", 56: "Cowbell"}
 # instruments: key -> (name, family, low, high)
 INSTRUMENTS = {
     "sfz:piano@cyn": ("Grand piano", "keys", 21, 108), "synth:epiano_cyn": ("Electric piano (FM)", "keys", 28, 100),
@@ -56,6 +59,21 @@ INSTRUMENTS = {
     "sfz:egtr_drive": ("Driven guitar", "guitar", 40, 86), "synth:saw_lead": ("Synth lead", "synth", 36, 96),
     "synth:pluck": ("Synth pluck", "synth", 36, 96), "synth:super_pad": ("Synth pad", "synth", 36, 96),
     "synth:vocal_guide": ("Guide voice", "voice", 45, 84),
+    # cozy-game instruments (FreePats + VCSL, CC0)
+    "sfz:marimba": ("Marimba", "mallets", 45, 96), "sfz:xylophone": ("Xylophone (soft)", "mallets", 65, 108),
+    "sfz:xylophone_hard": ("Xylophone (hard)", "mallets", 65, 108), "sfz:glockenspiel": ("Glockenspiel", "mallets", 79, 108),
+    "sfz:vibraphone": ("Vibraphone (real)", "mallets", 53, 89), "sfz:kalimba": ("Kalimba", "mallets", 47, 84),
+    "sfz:hand_chimes": ("Hand chimes", "mallets", 57, 89), "sfz:ukulele": ("Ukulele", "guitar", 58, 84),
+    "gtr:sfz:ukulele": ("Ukulele (strummed)", "guitar", 58, 84), "sfz:acoustic_guitar": ("Acoustic guitar", "guitar", 40, 86),
+    "sfz:folk_harp": ("Folk harp", "strings", 34, 92), "sfz:violins_pizz": ("Violins (pizzicato)", "strings", 55, 100),
+    "sfz:accordion": ("Accordion", "winds", 47, 91), "sfz:clarinet": ("Clarinet", "winds", 50, 91),
+    "sfz:recorder": ("Recorder", "winds", 72, 98), "sfz:soprano_recorder": ("Recorder (baroque)", "winds", 72, 98),
+    "sfz:ocarina": ("Ocarina", "winds", 69, 93), "sfz:harmonica": ("Harmonica", "winds", 60, 96),
+    "sfz:oboe": ("Oboe", "winds", 58, 91), "sfz:bassoon": ("Bassoon", "winds", 34, 72),
+    "sfz:bassoon_stac": ("Bassoon (short)", "winds", 34, 72), "sfz:clarinet_stac": ("Clarinet (short)", "winds", 50, 91),
+    "sfz:tuba": ("Tuba", "horns", 28, 58), "sfz:tuba_stac": ("Tuba (short, oom-pah)", "horns", 28, 58),
+    "sfz:celesta_real": ("Celesta (real)", "mallets", 60, 108), "sfz:strings_pizz": ("Strings (pizzicato, all)", "strings", 28, 96),
+    "sfz:celli_pizz": ("Cellos (pizzicato)", "strings", 36, 76), "sfz:basses_pizz": ("Basses (pizzicato)", "bass", 28, 60),
 }
 _lock = threading.Lock()
 

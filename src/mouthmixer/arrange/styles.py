@@ -13,7 +13,7 @@ INSTRUMENTS = {
     "rhodes": (0, 4, 28, 103, "keys", 1.0), "fm_piano": (0, 5, 28, 103, "keys", 0.9),
     "celesta": (0, 8, 60, 108, "mallet", 0.8), "glockenspiel": (0, 9, 72, 108, "mallet", 0.55),
     "music_box": (0, 10, 60, 96, "mallet", 0.7), "vibraphone": (0, 11, 53, 89, "mallet", 0.9),
-    "marimba": (0, 12, 45, 96, "mallet", 0.9), "drawbar_organ": (0, 16, 36, 96, "keys", 0.6),
+    "marimba": (0, 12, 45, 96, "mallet", 0.9), "xylophone": (0, 13, 65, 108, "mallet", 0.8), "drawbar_organ": (0, 16, 36, 96, "keys", 0.6),
     "rock_organ": (0, 18, 36, 96, "keys", 0.6), "accordion": (0, 21, 53, 89, "reed", 0.6),
     "nylon_guitar": (0, 24, 40, 84, "guitar", 1.0), "steel_guitar": (0, 25, 40, 84, "guitar", 0.9),
     "jazz_guitar": (0, 26, 40, 84, "guitar", 1.0), "clean_guitar": (0, 27, 40, 86, "guitar", 0.9),

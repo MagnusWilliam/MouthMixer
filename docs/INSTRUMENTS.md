@@ -12,6 +12,13 @@ cousin when its library isn't installed, so songs still render everywhere.
 | `sfz:bass_finger`, `sfz:bass_ghost`, `sfz:bass_stac` | Black And Blue Basses (the black Washburn, fingers, neck pickup) | Karoryfer Samples | CC0 | mapped an octave above how it sounds: played with a +12 key shift; p/mp/mf/f layers, 4 round robins |
 | `kit:muldjord` | MuldjordKit | DrumGizmo team (FreePats) | **CC-BY 4.0: credit** | GM drum notes mapped onto its keys 48-66; closed hat chokes the open hat |
 | `kit:latin` | VCSL congas, bongos, tambourine, triangles, shaker | Versilian Studios | CC0 | on GM percussion notes (60-65, 54, 80-82) |
+| `sfz:ukulele` (+ `gtr:sfz:ukulele` strummed) | FreePats Ukulele 2026-08-11 (tenor, 13 notes + body tap) | Mateusz Dąbrowski (FreePats) | CC0 | added 2026-10-25 for the cozy set; the `chuck` sample would not unpack (7-Zip delta filter) and is left out |
+| `sfz:accordion` | FreePats Button Accordion HN 2024-03-29 (Hohner) | Jeff Stauffer, michael02022 (FreePats) | CC0 | added 2026-10-25 |
+| `sfz:clarinet` | FreePats Clarinet 2019-08-18 | Tyler and Kaili Dence (FreePats) | CC0 | added 2026-10-25 |
+| `sfz:recorder` | FreePats Recorder 2020-12-05 (wooden) | Eugene Vlaskin (FreePats) | CC0 | added 2026-10-25 |
+| `sfz:acoustic_guitar` (+ `gtr:`) | FreePats FSS Steel-String Guitar small 2020-05-21 | Gary Campion / FlameStudios (FreePats) | GPL-3+ with the FreePats special exception: music made with it is not covered by the GPL | added 2026-10-25 |
+| `sfz:marimba`, `xylophone`, `xylophone_hard`, `glockenspiel`, `vibraphone`, `kalimba`, `hand_chimes`, `ocarina`, `soprano_recorder`, `harmonica`, `folk_harp` | VCSL (full library) | Versilian Studios | CC0 | added 2026-10-25; SFZ from the file names (`folder_sfz`); VCSL names middle C "C3" like VSCO (measured: every one played an octave high before the fix) |
+| `kit:cozy` | MuldjordKit + VCSL claps, woodblock, slit drum, claves, shakers, sleigh bells, cowbell | as above | CC-BY 4.0 (Muldjord) + CC0 | added 2026-10-25; GM notes 39, 54, 56, 69, 70, 75-77, 81-83 |
 | `sfz:piano` | Salamander Grand Piano V3 (FLAC) | Alexander Holm | **CC-BY 3.0: credit** | |
 | `sfz:violins`, `violins_spic`, `violins_pizz`, `violas`, `cellos`, `cellos_spic` | VSCO-2 Community Edition | Versilian Studios | CC0 | SFZ generated from the file names (`folder_sfz`) |
 | `sfz:violin_solo` | University of Iowa Musical Instrument Samples, Violin (2012) arco stereo, pp/mf/ff | University of Iowa Electronic Music Studios | "freely available... may be downloaded and used for any projects" (no formal licence file) | added 2026-10-17; sliced from chromatic scales by `arrange/slicer.py`, each note tuned onto its pitch, 17 mistuned or wrong-note slices dropped; the highest string that can play a note is used (first-position sound) |
@@ -47,6 +54,9 @@ Piano: Salamander Grand Piano by Alexander Holm (CC-BY 3.0)." (`instruments.cred
 - Guitar: `github.com/freepats/electric-guitar-FSBS-clean/releases` (SFZ+FLAC 7z)
 - VSCO-2 CE (`github.com/sgossner/VSCO-2-CE`, Strings and Brass) and VCSL (`github.com/sgossner/VCSL`, the
   Conga, Bongos, Triangles, Tambourine 1 and Shaker, Small folders), with a sparse checkout.
+- 2026-10-25: the full VCSL (`github.com/sgossner/VCSL/archive/refs/heads/master.zip`, 3.9 GB) and from FreePats
+  (`freepats.zenvoid.org`): Ukulele, Button Accordion HN, Clarinet, Recorder, FSS Steel-String Guitar (small), all SFZ,
+  in `instruments/FreePats/<name>/` with their LICENSE / readme files.
 
 **Not used, and why:** Virtual Playing Orchestra (only a Google Drive download; VSCO-2 is its CC0 source);
 madmom and ADTOF models (non-commercial); Vital (needs an account); Decent Sampler / Kontakt / LABS libraries

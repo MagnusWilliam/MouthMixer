@@ -1,10 +1,13 @@
 """Cozy game music (Tomodachi Life / Bee Swarm Simulator feel) for small Roblox games: two melodies, many moods.
-Toy-like instruments (vibraphone, music box, celesta, toy piano, pizzicato strings, flute, harp), light percussion,
-major keys for the happy themes, the second melody in minor for the dark ones. Every theme is a seamless loop (rendered
-twice; the second pass carries the first pass's tails into its start), plus two short jingles. Also writes each
-theme's MIDI (open it in Blocks with Song > Import MIDI to change it).
+Arrangements follow docs/COZY_MUSIC_RESEARCH.md: real mallets (marimba, xylophone, glockenspiel, kalimba), ukulele and
+acoustic guitar strums, recorder / ocarina / accordion / clarinet leads, hand percussion (claps, woodblock, shakers,
+claves) on a soft kick; day themes fast and bright, the second section lifted a whole step, night slowed to a waltz,
+danger themes in minor with the drums stripped or driving. Every theme is a seamless loop (rendered twice; the second
+pass carries the first pass's tails into its start), plus two short jingles, all levelled to the same loudness. Also
+writes each theme's MIDI (open it in Blocks with Song > Import MIDI to change it) and the listening page.
 Usage: python tools/cozy_music.py [out folder]
 """
+import html
 import json
 import sys
 from pathlib import Path
@@ -20,6 +23,7 @@ from mouthmixer.studio import refkit as K
 
 SR = 44100
 OUT = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parents[1] / "listening" / "cozy-game-music"
+LEVEL_DB = -16.0  # every file's RMS (dBFS), so switching tracks in game never jumps in loudness
 
 # ---- the two melodies, (beat, length, MIDI pitch), 8 bars each
 MAIN = [  # C major, bouncy: a little hop up, an answer, home
@@ -48,20 +52,38 @@ TONES = {"C": [0, 4, 7], "F": [5, 9, 0], "G": [7, 11, 2], "G7": [7, 11, 2, 5], "
 ROOT = {"C": 0, "F": 5, "G": 7, "G7": 7, "Am": 9, "E": 4, "Dm": 2}
 
 
-def chords_at(prog):
+def chords_at(prog, bar_len=4, first_only=False):
     """[(start beat, length, name)] for 8 bars."""
     out = []
     for bar, c in enumerate(prog):
-        names = c.split()
+        names = c.split()[:1] if first_only else c.split()
         for k, n in enumerate(names):
-            ln = 4 / len(names)
-            out.append((bar * 4 + k * ln, ln, n))
+            ln = bar_len / len(names)
+            out.append((bar * bar_len + k * ln, ln, n))
     return out
 
 
 def to_major(notes):  # the second melody in C major (Exploring): A minor degrees moved to C major, G#->G
     m = {69: 72, 72: 76, 71: 74, 64: 67, 67: 71, 74: 77, 76: 79, 65: 69, 68: 71}
     return [(b, l, m.get(p, p + 3)) for b, l, p in notes]
+
+
+def waltz(notes):
+    """A 4/4 melody as a 3/4 waltz (Tomodachi Life's night map is in 3/4): each bar squeezed to three beats on an
+    eighth grid; a note landing on a taken eighth is dropped."""
+    out, taken = [], set()
+    for b, l, p in notes:
+        bar, w = divmod(b, 4)
+        nb = bar * 3 + round(w * 1.5) / 2
+        if nb in taken:
+            continue
+        taken.add(nb)
+        out.append((nb, max(.5, round(l * 1.5) / 2), p))
+    return out
+
+
+def at(notes, offset):  # a part moved later by `offset` beats (the second section of a 16-bar loop)
+    return [(b + offset, l, p, v) for b, l, p, v in notes]
 
 
 # ---- part makers (notes in beats: (beat, length, pitch, velocity))
@@ -76,14 +98,17 @@ def melody(notes, shift=0, vel=96, every=1, swing=0.0):
     return out
 
 
-def bass(prog, pattern="hop", shift=0, vel=92):
+def voicing(n, shift, low):
+    return sorted(low + (t + shift - low) % 12 for t in TONES[n])
+
+
+def bass(prog, pattern="hop", shift=0, vel=92, bar_len=4):
     out = []
-    for st, ln, n in chords_at(prog):
+    for st, ln, n in chords_at(prog, bar_len, first_only=bar_len == 3):
         r = 36 + (ROOT[n] + shift) % 12
-        if pattern == "hop":  # bouncy root - fifth eighths with rests
-            for k in range(int(ln * 2)):
-                if k % 2 == 0:
-                    out.append((st + k * 0.5, 0.35, r if k % 4 == 0 else r + 7, vel))
+        if pattern == "hop":  # bouncy root - fifth on the beats
+            for k in range(int(ln)):
+                out.append((st + k, 0.4, r if k % 2 == 0 else r + 7, vel))
         elif pattern == "drive":
             for k in range(int(ln * 2)):
                 out.append((st + k * 0.5, 0.4, r + (12 if k % 4 == 3 else 0), vel))
@@ -92,77 +117,130 @@ def bass(prog, pattern="hop", shift=0, vel=92):
     return out
 
 
-def chords(prog, style="offbeat", shift=0, low=60, vel=64):
+def chords(prog, style="offbeat", shift=0, low=60, vel=64, swing=0.0, bar_len=4):
     out = []
-    for st, ln, n in chords_at(prog):
-        ps = sorted(low + (t + shift - low) % 12 for t in TONES[n])
-        if style == "offbeat":  # ukulele-ish chops on the off-beats
+    for st, ln, n in chords_at(prog, bar_len, first_only=bar_len == 3):
+        ps = voicing(n, shift, low)
+        if style == "offbeat":  # accordion / guitar chops on the off-beats
             for k in range(int(ln)):
-                out += [(st + k + 0.5, 0.3, p, vel) for p in ps]
+                out += [(st + k + 0.5 + swing, 0.3, p, vel) for p in ps]
+        elif style == "strum":  # ukulele: down, down-up, up-down-up (notes together = one strum in gtr: mode)
+            for k in (0, 1, 1.5, 2.5, 3, 3.5):
+                if k < ln:
+                    out += [(st + k, 0.45, p, vel - (10 if k % 1 else 0)) for p in ps]
         elif style == "held":
             out += [(st, ln * 0.98, p, vel) for p in ps]
-        elif style == "arp":  # harp / music-box arpeggio up and down
+        elif style == "stab":  # boss brass: short hits on 1 and the and of 2
+            for k in (0, 1.5, 3):
+                if k < ln:
+                    out += [(st + k, 0.25, p, vel) for p in ps]
+        elif style == "waltz":  # harp: the root low on 1, the chord on 2 and 3
+            out.append((st, 1.8, 36 + 12 + (ROOT[n] + shift) % 12, vel + 8))
+            out += [(st + k, 0.9, p, vel) for k in (1, 2) for p in ps]
+        elif style == "arp":
             seq = ps + [ps[0] + 12] + ps[::-1][1:]
             for k in range(int(ln * 2)):
                 out.append((st + k * 0.5, 0.9, seq[k % len(seq)], vel))
     return out
 
 
-def drums(bars=8, style="light"):
+# GM notes on kit:cozy: 36 kick, 38 snare, 42 hat, 39 clap, 76 woodblock, 77 log drum, 75 claves, 70 shaker hit,
+# 69 shaker shake, 82 small shaker, 54 tambourine, 81 triangle, 83 sleigh bells, 49 crash, 45-50 toms
+def drums(bars=8, style="cozy", swing=0.0):
     out = []
     for bar in range(bars):
         o = bar * 4
-        if style == "light":  # kick on 1 and 3, side stick on 2 and 4, soft shaker-like hats
-            out += [(o, .2, 36, 80), (o + 2, .2, 36, 72), (o + 1, .2, 37, 70), (o + 3, .2, 37, 70)]
-            out += [(o + k * 0.5, .1, 42, 50 if k % 2 else 62) for k in range(8)]
-        elif style == "brush":
-            out += [(o + 1, .2, 37, 55), (o + 3, .2, 37, 55)] + [(o + k * 0.5 + (0.08 if k % 2 else 0), .1, 42, 40) for k in range(8)]
-        elif style == "boss":  # driving but bouncy, a tom run into every 4th bar
-            out += [(o, .2, 36, 105), (o + 1.5, .2, 36, 90), (o + 2, .2, 36, 100), (o + 1, .2, 38, 100), (o + 3, .2, 38, 105)]
+        fill = bar % 8 == 7
+        if style == "cozy":  # Bee Swarm field feel: soft kick, claps on 2 and 4, a shaker on every eighth
+            out += [(o, .2, 36, 78), (o + 2, .2, 36, 70), (o + 2.5, .2, 36, 52), (o + 1, .2, 39, 92), (o + 3, .2, 39, 92)]
+            out += [(o + k * 0.5, .1, 70, 100 if k % 2 else 78) for k in range(8)]
+            out += [(o + 3.5, .1, 76, 105)] if bar % 2 else [(o + 1.5, .1, 76, 90)]
+            if fill:
+                out += [(o + 3.5, .1, 39, 80), (o + 3.75, .1, 39, 86)]
+        elif style == "shop":  # swung woodblock and claves, a soft kick, a small shaker
+            out += [(o, .2, 36, 66), (o + 2, .2, 36, 60), (o + 1, .1, 75, 110), (o + 3, .1, 75, 110)]
+            out += [(o + k + 0.5 + swing, .1, 76, 95) for k in range(4)]
+            out += [(o + k * 0.5 + (swing if k % 2 else 0), .1, 82, 120 if k % 2 else 100) for k in range(8)]
+        elif style == "explore":  # walking: kick on 1 and the and of 2, claps soft, claves on the off-beats
+            out += [(o, .2, 36, 74), (o + 1.5, .2, 36, 58), (o + 2, .2, 36, 66), (o + 1, .2, 39, 76), (o + 3, .2, 39, 76)]
+            out += [(o + k * 0.5, .1, 69 if k % 2 else 70, 90) for k in range(8)]
+            out += [(o + 1.5, .1, 75, 95), (o + 3.5, .1, 75, 95)]
+            if fill:
+                out += [(o + 3, .1, 76, 100), (o + 3.25, .1, 76, 95), (o + 3.5, .1, 77, 105)]
+        elif style == "dark":  # a heartbeat on the log drum, a slow shaker breath
+            out += [(o, .3, 77, 100), (o + 0.5, .3, 77, 78)]
+            if bar % 2:
+                out += [(o + 2, .5, 69, 90)]
+        elif style == "night":  # a triangle at the top of every four (3/4) bars
+            if bar % 4 == 0:
+                out += [(bar * 3, .5, 81, 70)]
+        elif style == "boss":  # driving but bouncy: claps on the snare, a tom run into every 4th bar
+            out += [(o, .2, 36, 105), (o + 1.5, .2, 36, 90), (o + 2, .2, 36, 100), (o + 1, .2, 38, 96), (o + 3, .2, 38, 100),
+                    (o + 1, .2, 39, 100), (o + 3, .2, 39, 100)]
             out += [(o + k * 0.5, .1, 42, 70 if k % 2 else 85) for k in range(8)]
+            out += [(o + k * 0.5 + 0.25, .1, 70, 90) for k in range(8)]
             if bar % 4 == 3:
                 out += [(o + 3 + k * 0.25, .2, [50, 48, 47, 45][k], 95) for k in range(4)]
-        elif style == "toms":  # darkness: a soft heartbeat
-            out += [(o, .3, 45, 60), (o + 0.5, .3, 45, 45)]
     return out
 
 
-# ---- the themes: bpm, then [(instrument, notes, gain dB)]
+# ---- the themes: name -> (bpm, beats, parts [(instrument, notes, gain dB)], meter, description)
 def themes():
     T = {}
-    T["01 Main - Daytime"] = (116, [
-        ("ekey:vibes", melody(MAIN), 0), ("sfz:violins_pizz", melody(MAIN, -12, 70, every=2), -10),
-        ("sfz:piano@cyn", chords(MAIN_CHORDS, "offbeat"), -9), ("sfz:bass_finger@ptt", bass(MAIN_CHORDS, "hop"), -4),
-        ("kit:muldjord", drums(8, "light"), -9)])
-    T["02 Shop - Menu"] = (100, [
-        ("ekey:musicbox", melody(MAIN, 12, 90, swing=0.12), -2), ("ekey:celesta", chords(MAIN_CHORDS, "arp", low=60, vel=55), -11),
-        ("sfz:bass_finger@ptt", bass(MAIN_CHORDS, "hop", vel=80), -7), ("kit:muldjord", drums(8, "brush"), -12)])
-    T["03 Night"] = (84, [
-        ("ekey:celesta", melody(MAIN, 0, 80), -2), ("sfz:harp", chords(MAIN_CHORDS, "arp", low=55, vel=60), -7),
-        ("sfz:violins", chords(MAIN_CHORDS, "held", low=55, vel=40), -18), ("sfz:cellos", bass(MAIN_CHORDS, "long", 12, 60), -14)])
-    T["04 Darkness - Cave"] = (72, [
-        ("ekey:bells", melody(SECOND, -12, 75, every=2), -6), ("sfz:cellos", bass(SECOND_CHORDS, "long", 0, 70), -8),
-        ("sfz:violins", chords(SECOND_CHORDS, "held", low=52, vel=35), -18), ("kit:muldjord", drums(8, "toms"), -12)])
-    T["05 Boss battle"] = (150, [
-        ("sfz:trumpet_ff@ptt", melody(SECOND, 0, 100), -6), ("ekey:toy", melody(SECOND, 12, 80), -14),
-        ("sfz:violins_spic@ptt", chords(SECOND_CHORDS, "arp", low=57, vel=80), -10),
-        ("sfz:bass_finger@ptt", bass(SECOND_CHORDS, "drive"), -3), ("kit:unruly", drums(8, "boss"), -7)])
-    T["06 Exploring"] = (108, [
-        ("sfz:flute", melody(to_major(SECOND), 0, 90), -3), ("ekey:vibes", chords(MAIN_CHORDS, "offbeat", low=60, vel=55), -11),
-        ("sfz:violins_pizz", bass(MAIN_CHORDS, "hop", 24, 70), -12), ("sfz:bass_finger@ptt", bass(MAIN_CHORDS, "hop"), -6),
-        ("kit:muldjord", drums(8, "light"), -11)])
+    up = 2  # the second half lifted a whole step (C -> D)
+    T["01 Main - Daytime"] = (132, 64, [
+        ("sfz:marimba", melody(MAIN, 0, 100), 0), ("sfz:glockenspiel", melody(MAIN, 24, 80, every=2), -11),
+        ("sfz:recorder", at(melody(MAIN, 12 + up, 92), 32), -2),
+        ("sfz:xylophone", at(melody(MAIN, 12 + up, 80, every=2), 32), -9),
+        ("gtr:sfz:ukulele", chords(MAIN_CHORDS, "strum", low=60, vel=80) + at(chords(MAIN_CHORDS, "strum", up, 60, 80), 32), -6),
+        ("sfz:strings_pizz", at(chords(MAIN_CHORDS, "offbeat", up, 67, 70), 32), -14),
+        ("sfz:basses_pizz", bass(MAIN_CHORDS, "hop") + at(bass(MAIN_CHORDS, "hop", up), 32), -4),
+        ("kit:cozy", drums(16, "cozy"), -7)], 4,
+        "The main melody, fast and bright: marimba (a glockenspiel on top), then a whole step up on recorder and "
+        "xylophone; strummed ukulele, pizzicato strings and basses, claps, shaker and woodblock.")
+    T["02 Shop - Menu"] = (112, 32, [
+        ("sfz:xylophone", melody(MAIN, 12, 90, swing=0.16), -1), ("sfz:accordion", chords(MAIN_CHORDS, "offbeat", 0, 55, 60, 0.16), -9),
+        ("sfz:tuba_stac", bass(MAIN_CHORDS, "hop", vel=84), -6), ("kit:cozy", drums(8, "shop", 0.16), -10)], 4,
+        "The main melody swung and relaxed: soft xylophone, accordion off-beats, an oom-pah tuba, woodblock, claves "
+        "and a small shaker.")
+    T["03 Night"] = (88, 24, [
+        ("ekey:musicbox", melody(waltz(MAIN), 12, 84), -2), ("sfz:celesta_real", melody(waltz(MAIN), 0, 70, every=2), -10),
+        ("sfz:folk_harp", chords(MAIN_CHORDS, "waltz", 0, 60, 58, bar_len=3), -7),
+        ("sfz:violins", chords(MAIN_CHORDS, "held", low=55, vel=40, bar_len=3), -19),
+        ("kit:cozy", drums(8, "night"), -18)], 3,
+        "The main melody as a slow waltz (3/4, like Tomodachi Life's night map): music box and celesta, folk harp, soft strings, "
+        "a triangle now and then, no drums.")
+    T["04 Darkness - Cave"] = (76, 32, [
+        ("sfz:kalimba", melody(SECOND, -12, 88), -2), ("sfz:ocarina", melody(SECOND, 12, 70, every=3), -12),
+        ("sfz:cellos", bass(SECOND_CHORDS, "long", 0, 70), -8),
+        ("sfz:violins", chords(SECOND_CHORDS, "held", low=52, vel=35), -20), ("kit:cozy", drums(8, "dark"), -10)], 4,
+        "The second melody low and careful in A minor: kalimba, a distant ocarina, cellos, a log-drum heartbeat.")
+    T["05 Boss battle"] = (150, 32, [
+        ("synth:chip_pulse", melody(SECOND, 0, 100), -7), ("sfz:xylophone_hard", melody(SECOND, 12, 90), -9),
+        ("sfz:trumpet_stac", chords(SECOND_CHORDS, "stab", low=57, vel=96), -9),
+        ("sfz:bass_finger@ptt", bass(SECOND_CHORDS, "drive"), -3), ("kit:cozy", drums(8, "boss"), -6)], 4,
+        "The second melody fast in A minor: chiptune lead doubled by hard xylophone, brass stabs, driving bass, "
+        "drums with claps and a tom run.")
+    T["06 Exploring"] = (116, 32, [
+        ("sfz:recorder", melody(to_major(SECOND), 12, 90), -3), ("sfz:marimba", melody(to_major(SECOND), 0, 84, every=2), -9),
+        ("gtr:sfz:acoustic_guitar", chords(MAIN_CHORDS, "strum", low=52, vel=74), -8),
+        ("sfz:bass_finger@ptt", bass(MAIN_CHORDS, "hop"), -6), ("kit:cozy", drums(8, "explore"), -9)], 4,
+        "The second melody turned major: recorder lead, marimba answers, strummed acoustic guitar, claves and shaker.")
     return T
 
 
 def jingles():
     win = [(0, .25, 67), (.25, .25, 72), (.5, .25, 76), (.75, 1.25, 79), (2.25, .25, 77), (2.5, .25, 79), (2.75, 2, 84)]
     lose = [(0, .5, 72), (.5, .5, 71), (1, .5, 69), (1.5, 1, 68), (2.5, 2.5, 64)]
-    return {"07 Victory jingle": (120, [("ekey:vibes", [(b, l, p, 100) for b, l, p in win], 0),
-                                       ("ekey:toy", [(b, l, p - 12, 80) for b, l, p in win], -8),
-                                       ("sfz:piano@cyn", [(2.75, 2, p, 70) for p in (60, 64, 67, 72)], -6),
-                                       ("kit:muldjord", [(2.75, .2, 49, 90), (2.75, .2, 36, 90)], -8)]),
-            "08 Game over jingle": (90, [("ekey:celesta", [(b, l, p, 90) for b, l, p in lose], 0),
-                                         ("sfz:cellos", [(2.5, 2.5, 40, 60)], -10)])}
+    return {"07 Victory jingle": (120, 0, [("sfz:xylophone_hard", [(b, l, p, 100) for b, l, p in win], 0),
+                                          ("sfz:glockenspiel", [(b, l, p + 12, 80) for b, l, p in win], -10),
+                                          ("gtr:sfz:ukulele", [(t, .4 if t < 2.75 else 2, p, 84) for t in (.75, 2.75) for p in (60, 64, 67, 72)], -6),
+                                          ("kit:cozy", [(2.75, .2, 49, 90), (2.75, .2, 36, 90), (.75, .2, 39, 90), (2.75, .2, 39, 100)], -8)], 4,
+                                   "Win: hard xylophone and glockenspiel, a ukulele strum, claps and a cymbal."),
+            "08 Game over jingle": (90, 0, [("sfz:clarinet", [(b, l, p - 12, 90) for b, l, p in lose], 0),
+                                            ("sfz:bassoon_stac", [(b, min(l, .5), p - 24, 80) for b, l, p in lose], -10),
+                                            ("sfz:accordion", [(2.5, 2.5, p, 60) for p in (57, 60, 64)], -9)], 4,
+                                    "Lose: a sliding-down clarinet with a bassoon below, over a held accordion chord.")}
 
 
 def render(parts, bpm, beats, loop):
@@ -175,10 +253,10 @@ def render(parts, bpm, beats, loop):
         if loop:
             ns += [(t + beats * spb, l, p, v) for t, l, p, v in ns]
         if inst.startswith("ekey:"):  # the synthesized keyboards come from the Blocks studio's sample renders
+            import soundfile as sf
+
             y = np.zeros_like(mix)
             for t, l, p, v in ns:
-                import soundfile as sf
-
                 smp, _ = sf.read(B.render_sample(inst, int(p), 110 if v >= 88 else 64))
                 smp = smp.T.astype(np.float32)
                 n = min(smp.shape[1], int((l + 0.25) * SR))
@@ -196,17 +274,43 @@ def render(parts, bpm, beats, loop):
         y = y[:, : mix.shape[1]]
         pk = np.abs(y).max() or 1.0
         mix[:, : y.shape[1]] += y / pk * 10 ** (gain / 20) * 0.5
-    if loop:  # the second pass: it starts with the first pass's tails, so it loops without a click or a gap
-        a = int(beats * spb * SR)
-        mix = mix[:, a:2 * a]
-    else:
-        nz = np.nonzero(np.abs(mix).max(axis=0) > 1e-4)[0]
+    # same loudness for every file: levelled on the part that ships, the peaks caught by a limiter (run over the whole
+    # render, before the loop is cut, so the limiter is already settled at the loop point)
+    from pedalboard import Limiter
+
+    a = int(round(beats * spb * SR))
+    if not loop:  # a jingle ends where its last tail does
+        nz = np.nonzero(np.abs(mix).max(axis=0) > 1e-4 * np.abs(mix).max())[0]
         mix = mix[:, : (nz[-1] + 1) if len(nz) else 1]
-    return mix / (np.abs(mix).max() + 1e-9) * 0.89
+    part = (lambda x: x[:, a:2 * a]) if loop else (lambda x: x)
+    raw, g = mix, 10 ** (LEVEL_DB / 20) / (np.sqrt(np.mean(part(mix) ** 2)) + 1e-9)
+    for _ in range(5):  # the limiter (JUCE's: it scales its threshold up to 0 dBFS) changes the level; settle on the target
+        mix = Limiter(threshold_db=-3, release_ms=80)(raw * g, SR) * np.float32(10 ** (-1 / 20))  # ceiling -1 dBFS
+        g *= 10 ** (LEVEL_DB / 20) / (np.sqrt(np.mean(part(mix) ** 2)) + 1e-9)
+    keep = part(mix)
+    if loop:  # the second pass: it starts with the first pass's tails, so it loops without a click or a gap
+        mix = keep
+    else:
+        f = min(int(0.02 * SR), mix.shape[1])
+        mix[:, -f:] *= np.linspace(1, 0, f)
+    return mix
 
 
-def midi(parts, bpm, path):
+def check(y, loop):
+    """RMS (dBFS), peak (dBFS) and, for loops, the jump across the loop point relative to the track's usual
+    sample-to-sample step (99th percentile); near 1 or below = no click."""
+    rms = 20 * np.log10(np.sqrt(np.mean(y ** 2)) + 1e-12)
+    pk = 20 * np.log10(np.abs(y).max() + 1e-12)
+    jump = None
+    if loop:
+        step = np.percentile(np.abs(np.diff(y, axis=1)), 99)
+        jump = float(np.abs(y[:, 0] - y[:, -1]).max() / (step + 1e-12))
+    return round(float(rms), 1), round(float(pk), 1), None if jump is None else round(jump, 2)
+
+
+def midi(parts, bpm, meter, path):
     pm = pretty_midi.PrettyMIDI(initial_tempo=bpm)
+    pm.time_signature_changes.append(pretty_midi.TimeSignature(meter, 4, 0))
     spb = 60 / bpm
     for inst, notes, _ in parts:
         drum = inst.startswith("kit:")
@@ -217,15 +321,37 @@ def midi(parts, bpm, path):
     pm.write(str(path))
 
 
+def page(info):
+    rows = "".join(
+        f'<tr><td><b>{html.escape(i["name"][3:])}</b><br><span class="m">{html.escape(i["desc"])}</span></td>'
+        f'<td>{i["bpm"]} BPM{" (3/4)" if i["meter"] == 3 else ""}<br>{i["seconds"]} s{" loop" if i["loop"] else ""}</td>'
+        f'<td><audio controls{" loop" if i["loop"] else ""} src="{html.escape(i["name"])}.ogg"></audio></td><td></td></tr>'
+        for i in info)
+    return ('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+            '<title>Cozy game music</title>\n<style>body{font:15px/1.5 system-ui;background:#f6f4ef;color:#1d1c1a;'
+            'max-width:900px;margin:24px auto;padding:0 16px}\n@media (prefers-color-scheme:dark){body{background:#161513;'
+            'color:#ece8df}td{border-color:#38352f!important}}\ntable{border-collapse:collapse;width:100%}td{border:1px solid '
+            '#ddd8cc;padding:8px;vertical-align:top}.m{color:#888;font-size:.9em}audio{width:260px;max-width:100%}</style>\n'
+            '<h1>Cozy game music</h1><p class="m">Tomodachi Life / Bee Swarm Simulator style (research: '
+            'docs/COZY_MUSIC_RESEARCH.md): two melodies in different moods. The players loop like the game would. '
+            'Files (.ogg) upload straight to Roblox (set the Sound\'s Looped = true for the themes); all are levelled '
+            'to the same loudness. The .mid next to each opens in Blocks (Song &#9662; &rarr; Import MIDI) to change notes '
+            'or instruments.</p>\n<table><tr><th>Theme</th><th></th><th>Listen</th><th>Your note</th></tr>' + rows +
+            '</table>\n')
+
+
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
     info = []
-    for name, (bpm, parts) in {**themes(), **jingles()}.items():
+    for name, (bpm, beats, parts, meter, desc) in {**themes(), **jingles()}.items():
         loop = "jingle" not in name
-        beats = 32 if loop else max(b + l for _, ns, _ in parts for b, l, p, v in ns) + 1
+        beats = beats or max(b + l for _, ns, _ in parts for b, l, p, v in ns) + 1
         y = render(parts, bpm, beats, loop)
         write_audio(y, OUT / f"{name}.ogg")
-        midi(parts, bpm, OUT / f"{name}.mid")
-        info.append({"name": name, "bpm": bpm, "seconds": round(y.shape[1] / SR, 1), "loop": loop})
-        print(name, bpm, "BPM", round(y.shape[1] / SR, 1), "s", flush=True)
+        midi(parts, bpm, meter, OUT / f"{name}.mid")
+        rms, pk, jump = check(y, loop)
+        info.append({"name": name, "bpm": bpm, "meter": meter, "seconds": round(y.shape[1] / SR, 1), "loop": loop,
+                     "desc": desc, "rms_db": rms, "peak_db": pk, "loop_jump": jump})
+        print(name, bpm, "BPM", round(y.shape[1] / SR, 1), "s", "rms", rms, "peak", pk, "loop jump", jump, flush=True)
     (OUT / "info.json").write_text(json.dumps(info, indent=1))
+    (OUT / "index.html").write_text(page(info), encoding="utf-8")

@@ -12,7 +12,7 @@ const api = async (url, opt = {}) => { const r = await fetch(url, opt); if (!r.o
 const toast = (m, ms = 2600) => { const t = $("#toast"); t.textContent = m; t.style.display = "block"; clearTimeout(toast.h); toast.h = setTimeout(() => t.style.display = "none", ms); };
 const SCALES = { minor: [0, 2, 3, 5, 7, 8, 10], major: [0, 2, 4, 5, 7, 9, 11] };
 const NOTE = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"];
-const HUE = { drum: 18, keys: 210, bass: 280, horns: 40, winds: 160, strings: 340, guitar: 100, synth: 190, voice: 300 };
+const HUE = { drum: 18, keys: 210, bass: 280, horns: 40, winds: 160, strings: 340, guitar: 100, synth: 190, voice: 300, mallets: 60 };
 let HDW = 290;
 const VIEW = Object.assign({ hdw: 290, rowh: 34, fs: 13, edh: 280 }, (() => { try { return JSON.parse(localStorage.getItem("blocks-view") || "{}"); } catch (e) { return {}; } })());
 function applyView(keep) {
