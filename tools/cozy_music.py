@@ -311,10 +311,63 @@ def jingles():
                 ("gm:piano", [(b, l, p, 84) for b, l, p in lose], 0),
                 ("gm:slow_strings", [(1.5, 3.5, p, 60) for p in (57, 60, 64)], -10),
                 ("gm:music_box", [(2.5, 2.5, 76, 70)], -12)],
-                "A falling piano line over slow strings, a music-box note at the end.")})}
+                "A falling piano line over slow strings, a music-box note at the end.")}),
+        **rarity_jingles()}
 
 
-def render(parts, bpm, beats, loop):
+# rarity jingles get louder up the ladder (the loops and win / lose stay at LEVEL_DB)
+LEVELS = {"09 Rarity - Common": -21.0, "10 Rarity - Rare": -18.5, "11 Rarity - Legendary": -16.0}
+
+
+def rarity_jingles():
+    """Found-an-item jingles, more exciting per tier, all built on the main melody's opening hop (G E G A):
+    Common a two-note blip, Rare the hop climbing to a chord with a triangle, Legendary a snare roll into a fanfare
+    with a chord walk (C F G C), a glockenspiel sparkle run and a crash."""
+    blip = [(0, .25, 79), (.25, 1, 84)]
+    rare = [(0, .25, 67), (.25, .25, 64), (.5, .25, 67), (.75, .25, 69), (1, .25, 72), (1.25, .25, 76), (1.5, 1.5, 79)]
+    leg = [(2, .5, 67), (2.5, .5, 72), (3, .5, 76), (3.5, 1, 79), (4.5, .25, 77), (4.75, .25, 79), (5, .5, 81),
+           (5.5, .5, 83), (6, 3, 84)]
+    walk = [(2, 2.5, "C"), (4.5, .5, "F"), (5, 1, "G"), (6, 3, "C")]
+    N = lambda notes, shift=0, vel=100: [(b, l, p + shift, vel) for b, l, p in notes]  # noqa: E731
+    chord = lambda low, vel, short=False: [(b, .4 if short else l, p, vel) for b, l, n in walk for p in voicing(n, 0, low)]  # noqa: E731
+    roots = [(b, l, 36 + ROOT[n] + (12 if n != "C" or b < 6 else 0), 96) for b, l, n in walk]
+    roll = [(k * 0.125, .1, 38, int(40 + 60 * k / 16)) for k in range(16)]  # 16 thirty-seconds, crescendo
+    sparkle = [(6 + k * 0.125, .3, p) for k, p in enumerate((84, 86, 88, 91, 93, 96, 100, 103))]
+    return {
+        "09 Rarity - Common": (120, 0, 4, {
+            "Toybox": ([("sfz:glockenspiel", N(blip, 0, 84), 0), ("sfz:ukulele", [(.25, 1, 72, 80)], -8),
+                        ("kit:cozy", [(0, .1, 82, 110)], -14)],
+                       "A two-note glockenspiel blip with a ukulele pluck."),
+            "Undertale": ([("gm:music_box", N(blip, 0, 90), 0), ("synth:chip_triangle", [(.25, .6, 60, 80)], -10)],
+                          "A two-note music-box blip over a triangle-wave note.")}),
+        "10 Rarity - Rare": (132, 0, 4, {
+            "Toybox": ([("sfz:xylophone", N(rare, 12, 100), 0), ("sfz:glockenspiel", N(rare, 24, 76), -12),
+                        ("gtr:sfz:ukulele", [(1.5, 1.5, p, 86) for p in (60, 64, 67, 72)], -6),
+                        ("kit:cozy", [(1.5, .5, 81, 110), (1.5, .2, 54, 100), (1.5, .2, 36, 70)], -9)],
+                       "The main melody's hop climbing on xylophone and glockenspiel to a ukulele chord and a triangle."),
+            "Undertale": ([("synth:chip_pulse", N(rare, 12, 100), -2), ("gm:glockenspiel", N(rare, 12, 76), -12),
+                           ("gm:pizzicato", [(1.5, 1, p, 90) for p in (48, 60, 64, 67)], -8),
+                           ("gm:kit:standard", [(1.5, .5, 81, 100), (1.5, .2, 49, 64)], -10)],
+                          "The hop climbing on a pulse wave and glockenspiel to a pizzicato chord and a triangle.")}),
+        "11 Rarity - Legendary": (120, 0, 4, {
+            "Toybox": ([("sfz:xylophone_hard", N(leg, 12, 104), -1), ("sfz:recorder", N(leg, 12, 92), -6),
+                        ("sfz:glockenspiel", N(sparkle, 0, 84), -8),
+                        ("gtr:sfz:ukulele", chord(60, 90, short=True), -6), ("sfz:tuba", roots, -5),
+                        ("kit:cozy", roll + [(6, .2, 49, 110), (6, .2, 36, 110), (6, .2, 39, 110), (6, .5, 83, 110),
+                                             (2, .2, 49, 80)], -6)],
+                       "A snare roll, then a fanfare on hard xylophone and recorder over ukulele and tuba (C F G C), "
+                       "a glockenspiel sparkle, sleigh bells and a crash."),
+            "Undertale": ([("synth:chip_pulse", N(leg, 12, 104), -3), ("synth:chip_thin", N(leg, 24, 80), -14),
+                           ("gm:brass_section", chord(55, 96), -8), ("gm:glockenspiel", N(sparkle, -12, 90), -8),
+                           ("synth:chip_triangle", roots, -6), ("gm:timpani", [(k * 0.25, .25, 43, 50 + 6 * k) for k in range(8)]
+                                                               + [(6, 1, 36, 120)], -8),
+                           ("gm:kit:standard", roll + [(6, .2, 49, 120), (6, .2, 36, 110)], -7)],
+                          "A drum and timpani roll, then a pulse-wave fanfare with brass chords (C F G C), a triangle "
+                          "bass, a glockenspiel sparkle and a crash.")}),
+    }
+
+
+def render(parts, bpm, beats, loop, level_db=LEVEL_DB):
     spb = 60 / bpm
     total = beats * spb * (3 if loop else 1) + 3.0
     mix = np.zeros((2, int(total * SR)), np.float32)
@@ -323,7 +376,9 @@ def render(parts, bpm, beats, loop):
         ns = [(b * spb, max(0.05, l * spb), p, v) for b, l, p, v in notes]
         if loop:
             ns += [(t + k * beats * spb, l, p, v) for k in (1, 2) for t, l, p, v in ns]
-        if inst.startswith("ekey:"):  # the synthesized keyboards come from the Blocks studio's sample renders
+        if callable(inst):  # a synth defined by the calling script: f(notes in seconds, total seconds) -> (2, n)
+            y = np.asarray(inst(ns, total), np.float32)
+        elif inst.startswith("ekey:"):  # the synthesized keyboards come from the Blocks studio's sample renders
             import soundfile as sf
 
             y = np.zeros_like(mix)
@@ -357,10 +412,10 @@ def render(parts, bpm, beats, loop):
         nz = np.nonzero(np.abs(mix).max(axis=0) > 1e-4 * np.abs(mix).max())[0]
         mix = mix[:, : (nz[-1] + 1) if len(nz) else 1]
     part = (lambda x: x[:, a:2 * a]) if loop else (lambda x: x)
-    raw, g = mix, 10 ** (LEVEL_DB / 20) / (np.sqrt(np.mean(part(mix) ** 2)) + 1e-9)
+    raw, g = mix, 10 ** (level_db / 20) / (np.sqrt(np.mean(part(mix) ** 2)) + 1e-9)
     for _ in range(5):  # the limiter (JUCE's: it scales its threshold up to 0 dBFS) changes the level; settle on the target
         mix = Limiter(threshold_db=-3, release_ms=80)(raw * g, SR) * np.float32(10 ** (-1 / 20))  # ceiling -1 dBFS
-        g *= 10 ** (LEVEL_DB / 20) / (np.sqrt(np.mean(part(mix) ** 2)) + 1e-9)
+        g *= 10 ** (level_db / 20) / (np.sqrt(np.mean(part(mix) ** 2)) + 1e-9)
     keep = part(mix)
     if loop:  # the middle of three passes: it starts with the first pass's tails, so it loops without a gap; its
         # first 20 ms fade in from what followed its own end (the third pass's start), so the loop point is seamless
@@ -393,8 +448,9 @@ def midi(parts, bpm, meter, path):
     pm.time_signature_changes.append(pretty_midi.TimeSignature(meter, 4, 0))
     spb = 60 / bpm
     for inst, notes, _ in parts:
-        drum = inst.startswith("kit:")
-        ins = pretty_midi.Instrument(program=0, is_drum=drum, name=inst.split(":")[-1].split("@")[0])
+        name = inst if isinstance(inst, str) else inst.__name__
+        ins = pretty_midi.Instrument(program=0, is_drum=name.startswith(("kit:", "gm:kit:")),
+                                     name=name.split(":")[-1].split("@")[0])
         for b, l, p, v in notes:
             ins.notes.append(pretty_midi.Note(int(v), int(p), b * spb, (b + l) * spb))
         pm.instruments.append(ins)
@@ -434,10 +490,10 @@ if __name__ == "__main__":
             old.unlink()
     info = []
     for name, (bpm, beats, meter, sets) in {**themes(), **jingles()}.items():
-        loop = "jingle" not in name
+        loop = bool(beats)  # themes have a fixed length and loop; jingles (length 0 = as long as their notes) play once
         for set_name, (parts, desc) in sets.items():
             n = beats or max(b + l for _, ns, _ in parts for b, l, p, v in ns) + 1
-            y = render(parts, bpm, n, loop)
+            y = render(parts, bpm, n, loop, LEVELS.get(name, LEVEL_DB))
             file = f"{name} - {set_name}"
             write_audio(y, OUT / f"{file}.ogg")
             midi(parts, bpm, meter, OUT / f"{file}.mid")
