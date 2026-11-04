@@ -180,6 +180,59 @@ def chomp(ns, total):
     return out
 
 
+def crumbs(ns, total):
+    """Cake crumbs pattering down: sparse tiny soft crackles, spread wide, thinning out."""
+    out = np.zeros((2, int(total * SR)), np.float32)
+    rng = np.random.default_rng(113)
+    for t, l, p, v in ns:
+        for j in range(int(l * 70)):
+            st = t + l * rng.random() ** 1.5
+            m = int(rng.uniform(.002, .006) * SR)
+            f0 = rng.uniform(1500, 5000)
+            x = _bp(rng.standard_normal(m), f0, f0 * 1.6) * np.exp(-np.arange(m) / SR / 0.0015)
+            _place(out, x * rng.uniform(.3, 1), st, v, rng.uniform(-.9, .9))
+    return out
+
+
+def bwomp(ns, total):
+    """A rubbery "nope": a soft square-ish tone sliding down a fourth with a wobble, low-passed."""
+    out = np.zeros((2, int(total * SR)), np.float32)
+    for t, l, p, v in ns:
+        n = int(l * SR)
+        tt = np.arange(n) / SR
+        f = hz(p) * (1.33 - 0.33 * np.minimum(1, tt / (l * .7))) * (1 + 0.03 * np.sin(2 * np.pi * 16 * tt))
+        x = np.tanh(3 * np.sin(2 * np.pi * np.cumsum(f) / SR))
+        x = _lp(x, 1200) * np.minimum(1, tt / 0.003) * np.exp(-tt / (l * .5))
+        _place(out, x, t, v, 0)
+    return out
+
+
+def clinks(ns, total):
+    """Candy coins clinking: a few short bright two-partial pings scattered over the note."""
+    out = np.zeros((2, int(total * SR)), np.float32)
+    rng = np.random.default_rng(127)
+    m = int(0.08 * SR)
+    tt = np.arange(m) / SR
+    for t, l, p, v in ns:
+        for j, st in enumerate([t] + list(t + l * np.sort(rng.random(5)) * .6)):
+            f = hz(p) * rng.uniform(.85, 1.2)
+            x = (np.sin(2 * np.pi * f * tt) + .5 * np.sin(2 * np.pi * f * 2.7 * tt)) * np.exp(-tt / .02) * np.minimum(1, tt / .0003)
+            _place(out, x * (1 if j == 0 else rng.uniform(.4, .8)), st, v, rng.uniform(-.6, .6))
+    return out
+
+
+def tick(ns, total):
+    """A tiny bright tick: a 2 ms click and a very short high ping."""
+    out = np.zeros((2, int(total * SR)), np.float32)
+    rng = np.random.default_rng(131)
+    for t, l, p, v in ns:
+        n = int(l * SR)
+        tt = np.arange(n) / SR
+        x = np.sin(2 * np.pi * hz(p) * tt) * np.exp(-tt / .008) + _bp(rng.standard_normal(n), 4000, 12000) * np.exp(-tt / .0008) * .5
+        _place(out, x * np.minimum(1, tt / .0002), t, v, 0)
+    return out
+
+
 # ---- the sounds: name -> (seconds, peak dBFS, parts [(instrument, notes in s, gain dB)], description)
 def sounds():
     S = {}
@@ -236,7 +289,77 @@ def sounds():
         (crunch, [(0, .45, 60, 124)], 0), (squish, [(.06, .4, 36, 120)], -3)],
         "The pit floor gives way: a sugar-glass crunch and a deep drop thud. No tune, so it sits under the 05 New "
         "Layer jingle without clashing.")
+    # ---- every other Sfx.luau key (HQ v7: no Roblox stand-ins shared with Breakout)
+    S["DigThock"] = (0.12, -6.0, [(squish, [(0, .1, 52, 110)], 0), (crunch, [(0, .08, 60, 60)], -14)],
+                     "A spoon digging into cake: a soft dull thock with a few crumbs. The most frequent sound: soft.")
+    S["DigCrumb"] = (0.22, -12.0, [(crumbs, [(0, .2, 60, 100)], 0)],
+                     "Crumbs falling: a light sprinkle of tiny crackles.")
+    S["Break"] = (0.32, -3.0, [(crunch, [(0, .25, 60, 120)], 0), (squish, [(0, .25, 40, 110)], -4)],
+                  "A cake block breaks: a sugar-crust crunch over a soft thud.")
+    S["BreakPop"] = (0.12, -5.0, [(pop, [(0, .1, 74, 120)], 0)], "The block's last bit pops away: a candy pop.")
+    S["Candy"] = (0.25, -4.0, [
+        ("sfz:xylophone_hard", [(0, .15, 86, 112)], 0), (pop, [(0, .1, 81, 100)], -6)],
+        "A candy found: a bright xylophone D7 ping with a candy pop. (The code climbs its pitch in a chain: on D, "
+        "so the climb starts in key.)")
+    S["Gem"] = (0.45, -8.5, [
+        (shimmer, [(0, .1, 98, 110), (.05, .1, 105, 100), (.1, .1, 110, 90)], 0),
+        ("gm:steel_drums", [(0, .4, 81, 104), (.06, .4, 86, 108)], -4), ("sfz:glockenspiel", [(.06, .3, 93, 96)], -10)],
+        "A gem: a glassy sparkle and a steel-drum A-D going up with a glockenspiel glint.")
+    gl = [(k * .03, .12, p, 78 + 3 * k) for k, p in enumerate((74, 78, 81, 86, 90, 93, 98))]
+    S["Golden"] = (0.9, -4.0, [
+        ("sfz:glockenspiel", gl, -2), ("sfz:xylophone_hard", [(.22, .1, 86, 110), (.3, .5, 93, 116)], 0),
+        ("gm:steel_drums", chord(.3, .5, (74, 78, 81), 100), -10),
+        (shimmer, [(.2 + k * .05, .1, (98, 102, 105, 110)[k % 4], 84) for k in range(10)], -10)],
+        "A golden candy: a glockenspiel run up the D major chord, a hard xylophone D-A on top, a steel-drum chord and "
+        "a sparkle tail.")
+    S["Full"] = (0.4, -10.0, [
+        ("gm:steel_drums", [(0, .15, 81, 104), (.12, .3, 74, 100)], 0), (squish, [(.12, .25, 40, 100)], -6)],
+        "Your bag is full: a steel-drum A falling to D, and a soft thud.")
+    S["Nope"] = (0.22, -6.0, [(bwomp, [(0, .2, 50, 116)], 0)], "Can't do that: a rubbery downward bwomp.")
+    S["Sell"] = (0.7, -3.0, [
+        (clinks, [(0, .4, 98, 110)], 0), ("sfz:xylophone_hard", [(.08, .1, 81, 104), (.16, .4, 86, 110)], -4),
+        (bell, [(.16, .4, 98, 90)], -12), (pop, [(0, .1, 74, 100)], -8)],
+        "Candy sold: a handful of candy-coin clinks, a xylophone A-D and a little shop bell.")
+    S["CoinTick"] = (0.06, -10.0, [(tick, [(0, .05, 98, 110)], 0)],
+                     "One coin counting up: a tiny bright tick (repeats fast, so it's very short and soft).")
+    S["Upgrade"] = (0.8, -2.0, [
+        ("sfz:xylophone_hard", [(0, .08, 74, 104), (.07, .08, 78, 106), (.14, .08, 81, 108), (.21, .5, 86, 114)], 0),
+        ("synth:pluck", chord(.21, .5, (62, 66, 69, 74), 100), -8), (pop, [(.21, .1, 86, 96)], -10),
+        (shimmer, [(.24 + k * .06, .1, (98, 102, 105)[k % 3], 76) for k in range(6)], -12)],
+        "An upgrade: a quick xylophone D-F#-A-D onto a plucky D major chord, a pop and sparkles.")
+    S["Rush"] = (0.7, -3.0, [
+        (fizz, [(0, .6, 80, 120)], 0), (whoosh, [(0, .6, 64, 110)], -3), (pop, [(0, .1, 62, 124), (.55, .1, 86, 110)], -4)],
+        "Sugar Rush starts: a cork pop, a rising fizz and whoosh, a pop at the top (the 04 Sugar Rush jingle plays over "
+        "it).")
+    S["Click"] = (0.05, -8.0, [(pop, [(0, .04, 86, 110)], 0)], "A button: a tiny gumdrop pop.")
+    S["Open"] = (0.2, -8.0, [(pop, [(0, .05, 79, 104)], 0), ("sfz:xylophone_hard", [(.04, .12, 86, 96)], -6),
+                              (whoosh, [(0, .18, 64, 80)], -10)],
+                 "A menu opens: a pop and a xylophone D going up with a little whoosh.")
+    S["Close"] = (0.18, -9.0, [(pop, [(0, .05, 74, 100)], 0), ("sfz:xylophone_hard", [(.04, .1, 81, 90)], -6),
+                                (whoosh, [(0, .16, 40, 80)], -10)],
+                  "A menu closes: a softer pop and a lower xylophone A with the whoosh going down.")
+    S["Toast"] = (0.32, -7.0, [("sfz:xylophone_hard", [(0, .1, 81, 100), (.08, .2, 86, 104)], 0)],
+                  "A note pops up: a two-note xylophone A-D ding.")
+    S["NewCandy"] = (0.8, -3.0, [
+        (pop, [(0, .1, 79, 110)], -4),
+        ("sfz:xylophone_hard", [(.03 + k * .06, .12, p, 100 + 2 * k) for k, p in enumerate((74, 78, 81, 86, 90))], 0),
+        ("gm:steel_drums", [(.27, .45, 86, 100)], -9),
+        (shimmer, [(.3 + k * .05, .1, (98, 102, 105, 110)[k % 4], 80) for k in range(8)], -11)],
+        "A new kind of candy discovered: a pop, a xylophone run D-F#-A-D-F#, a steel-drum D and sparkles.")
+    S["Core"] = (1.3, -1.5, [
+        (crunch, [(0, .7, 60, 127)], 0), (thoomp, [(0, .9, 31, 127)], -2), (fizz, [(.05, 1.0, 80, 110)], -8),
+        (shimmer, [(.1 + k * .05, .1, (98, 102, 105, 110)[k % 4], 84) for k in range(16)], -12)],
+        "The core cracks: a huge sugar-glass crunch over a deep boom, a fizz and a shower of sparkles (the 07 Core "
+        "Cracked jingle plays over it: wire Music.sting(\"core\")).")
+    S["Step"] = (0.35, -5.0, [
+        ("sfz:xylophone_hard", [(0, .1, 81, 104), (.07, .25, 86, 110)], 0), (pop, [(0, .08, 86, 96)], -8)],
+        "An objective step done: a xylophone A-D up and a pop.")
     return S
+
+
+# file key -> Sfx.luau key where they differ (the rest are the same; the files get the Candy prefix)
+SLOT = {"LayerBreak": "Layer", "RocketLaunch": "Rocket", "RocketLand": "Land"}
+PREFIX = "Candy"
 
 
 LOOPS = {"UmbrellaGlide": (2.4, -8.0, "The float under the umbrella: a soft airy breeze, the canopy fluttering a "
@@ -281,11 +404,11 @@ if __name__ == "__main__":
         info.append((name, y, True, desc))
     rows = []
     for name, y, loop, desc in info:
-        save(y, name)
+        save(y, PREFIX + name)
         _, pk, jump = C.check(y, loop)
         lu = loudness(np.pad(y, ((0, 0), (0, max(0, int(.45 * SR) - y.shape[1])))))
-        row = {"name": name, "seconds": round(y.shape[1] / SR, 3), "loop": loop, "lufs": round(lu, 1), "peak_db": pk,
-               "desc": desc}
+        row = {"name": PREFIX + name, "slot": SLOT.get(name, name), "game": "Candy Core", "seconds": round(y.shape[1] / SR, 3),
+               "loop": loop, "lufs": round(float(lu), 1), "peak_db": pk, "desc": desc}
         if loop:
             row["loop_jump"] = jump
         rows.append(row)
