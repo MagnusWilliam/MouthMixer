@@ -248,6 +248,8 @@ SLOT = {"HatchJingle": "Hatch"}  # file key -> Audio.sounds key where they diffe
 
 
 def slot(key):
+    if key.startswith("NetCatch_"):  # one slot per tier (pp-feel: NetCatch1..3, picked by the best bug's value)
+        return "NetCatch" + key[-1]
     return SLOT.get(key, key.split("_")[0])
 
 

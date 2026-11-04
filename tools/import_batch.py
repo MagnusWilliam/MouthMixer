@@ -15,7 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1] / "listening"
 NAME = sys.argv[1] if len(sys.argv) > 1 else "import-2026-11-04"
 OUT = ROOT / NAME
-SETS = [ROOT / "pond-patrol" / "sfx", ROOT / "candy-core" / "sfx"]
+SETS = [ROOT / "pond-patrol" / "sfx", ROOT / "candy-core" / "sfx", ROOT / "breakout-lab" / "sfx"]
 # the riskiest synthesized sounds, listened to first
 FIRST = {"CandyGiantYum": "the giant's synthesized \"mmm\": cute, or creepy?",
          "CandyCatapultLaunch": "the spoon's thwang: springy, or harsh and metallic?",
@@ -23,7 +23,8 @@ FIRST = {"CandyGiantYum": "the giant's synthesized \"mmm\": cute, or creepy?",
          "PondNetCatch_3": "the heaviest net catch: weighty and juicy enough?",
          "PondBonk_1": "the shell bonk: funny, or just odd?"}
 WHERE = {"Pond Patrol": "src/client/Audio.luau (Audio.sounds): variants _1.._N go in one slot as `ids = { ... }`",
-         "Candy Core": "src/client/Sfx.luau (DEFS): one id per key; new keys need a call (see the note)"}
+         "Candy Core": "src/client/Sfx.luau (DEFS): one id per key; new keys need a call (see the note)",
+         "Breakout": "src/shared/Sounds.luau: the RankUp key (bl-feel-2, claude/bl-feel10), a one-line id swap"}
 
 
 def rows():
@@ -46,7 +47,7 @@ def page(rs):
     by = {r["name"]: r for r in rs}
     first = "".join(tr(by[k], v) for k, v in FIRST.items())
     games = ""
-    for g in ("Pond Patrol", "Candy Core"):
+    for g in ("Pond Patrol", "Candy Core", "Breakout"):
         games += (f'<h2>{g}</h2><p class="m">Slots: {html.escape(WHERE[g])}</p><table id="{g[:4]}">'
                   + "".join(tr(r) for r in rs if r["game"] == g) + "</table>")
     return ('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
@@ -56,7 +57,7 @@ def page(rs):
             'padding:0 16px}table{border-collapse:collapse;width:100%}td{border:1px solid var(--line);padding:8px;'
             'vertical-align:top}.m{color:var(--m);font-size:.9em}.w{color:var(--w);font-size:.9em}'
             'audio{width:240px;max-width:100%}code{font-size:.9em}@media (max-width:640px){td{display:block}}</style>\n'
-            f'<h1>SFX import batch ({len(rs)} files)</h1><p class="m">Pond Patrol and Candy Core\'s own sounds, replacing '
+            f'<h1>SFX import batch ({len(rs)} files)</h1><p class="m">Pond Patrol, Candy Core and Breakout\'s own sounds, replacing '
             'the Roblox stand-ins. Every .ogg in this folder is ready to upload; the inventory name is the file name. '
             '<code>manifest.csv</code> lists each file\'s game and code slot. Made by sound-lead in mouthmixer; all '
             'synthesized or from mouthmixer\'s free sample libraries (no Pixabay downloads).</p>'
