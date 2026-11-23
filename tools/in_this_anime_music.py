@@ -1,22 +1,26 @@
-"""Underscore for "In this anime..." Episode 1 (a 95.75 s comedy Short): the brief in requests/InThisAnime.md.
-Six cues on the episode clock, written in seconds so the hit points sit where the picture needs them:
-- cue 1 (0.00-15.06) "Tiptoe": C major, 117.65 BPM. A sly pizzicato hook (C E G, F# G E: a chromatic lower neighbour
-  on each bar), pizzicato basses and celli, a woodblock; accents at 2.20 and 7.30; a deflating fall into the dip at 11.8.
-- cue 2 (15.06-38.03) "Mister Mighty": C major, 131.87 BPM (so bar 3 lands on 18.70). The same oom-pah with a tuba and
-  a parade snare, the HERO fanfare's first bar on "I am here!", a glitter sting at 33.30, a held C augmented chord.
-- cue 3 (38.03-46.30) "Ten months": A minor, 72 BPM. The hook slow on a lone low clarinet, a ticking run 41.3-42.3.
-- cue 4 (46.30-71.80) "Tremble": C minor, 71.11 BPM (bar 1 on 48.06, bar 7 on 68.31). A swell, the hit, a low tuba /
-  trombone line over a slow timpani and bass pulse, a rising chromatic run, a dead stop at 68.31 with a little
-  bassoon fall, a cautious restart at 69.90, cut off at 71.80.
-- silence 71.80-78.70 (digital zero).
-- cue 5 (78.70-85.24) "Number one": C major, 132 BPM. Nothing until 80.2, the HERO fanfare with its downbeat on 80.74,
-  running out of players before its last note; out by 84.0.
-- cue 6 (85.24-95.75) "Number two": C major, 84 BPM. HERO on a lone harmon-muted trumpet, missing its top note; the
-  cue 1 hook comes back at 93.5; a one-chord pizzicato button at 95.40.
-Every sound is MouthMixer's own engine (arrange/instruments.py, the SFZ player and synths; a few General MIDI
-parts from GeneralUser GS): no samples of, or quotes from, existing music.
+"""Underscore for "In this anime..." Episode 1 (a 95.75 s comedy Short): the brief in requests/InThisAnime.md, as
+corrected twice by the owner on 2026-11-23: (1) plain, low-key music a viewer barely notices: few instruments, simple
+harmony, steady and unbusy, no lead lines, no comedy gimmicks, accents soft or left out; (2) silence is a tool: the
+music goes out for the twists (the OUTS below) and comes back gently, never with a hit. The moods differ by tempo,
+register and instrument only. (The first, colourful version with a hook and fanfares is commit 41becab.)
+On the episode clock, written in seconds:
+- cue 1 (0.00-15.06) light: C major, 117.65 BPM. Pizzicato basses on 1 and 3, a pizzicato third on 2 and 4
+  (C, F, C, G, C, F); the last note is at 10.87; out from 11.8.
+- cue 2 (15.06-38.03) heroic: C major, 131.87 BPM (bar 3 on 18.70). Eases in over 1.2 s: the same pulse with two soft
+  horns holding the chords; at 18.70 the horns step up to a fuller C chord; out 33.8-35.3; an open chord (C G D) on low
+  strings fades in under the whisper.
+- cue 3 (38.03-46.30) deflated: out until 41.3, then two held chords on violas and cellos (A minor, F), fading in.
+- cue 4 (46.30-71.80) menacing: C minor, 71.11 BPM (bar 1 on 48.06, bar 7 on 68.31). A low swell, a timpani and
+  low-string downbeat on 48.06, a cello drone with a slow tuba line (C, Ab, G, C) over a soft timpani and bass pulse,
+  tremolo strings growing from 64.7 and stopping dead at 68.31, out to 69.90, the pulse again, cut off at 71.80.
+- silence 71.80-80.70 (digital zero; 71.80-78.70 is the brief's, the rest is "Bless me").
+- cue 5 (78.70-85.24) a small win: C major. Three warm brass chords (C, F, C) from 80.74, fading by 84.0.
+- cue 6 (85.24-95.75) sheepish: out until 88.8, then two held chords (C, F) on cellos and a low clarinet, fading in
+  over 1.5 s and gone by 93.3. Nothing under the last line; no button.
+Every sound is MouthMixer's own engine (arrange/instruments.py, the SFZ player; General MIDI timpani and tremolo
+strings from GeneralUser GS): no samples of, or quotes from, existing music.
 Writes listening/in-this-anime-ep1/: ep1_music_full.wav (48 kHz, 95.75 s), cue1..cue6.wav, info.json, NOTES.md, and
-alternates/ep1_music_full_sparse.wav (no hook or trumpet answers under the dialogue; cue 6 on a toy piano).
+alternates/ep1_music_full_bare.wav (no accent at 18.70, no trumpet on top in cue 5).
 Usage: python tools/in_this_anime_music.py [--check]     (--check only measures the files already written)
 """
 import json
@@ -42,26 +46,19 @@ TOTAL = 95.75
 OUT = Path(__file__).resolve().parents[1] / "listening" / "in-this-anime-ep1"
 CUES = [(0.00, 15.06), (15.06, 38.03), (38.03, 46.30), (46.30, 71.80), (78.70, 85.24), (85.24, 95.75)]
 SILENCE = (71.80, 78.70)
-HITS = {"I am here! (brass stab)": 18.70, "villain lands (downbeat)": 48.06, "fanfare downbeat": 80.74}
+HITS = {"I am here! (soft horn accent)": 18.70, "villain lands (downbeat)": 48.06, "first brass chord": 80.74}
 TARGET_LUFS = -20.0
-CUE_LUFS = [-20.5, -19.5, -21.5, -19.5, -19.0, -21.5]   # before the overall level; all within 2.5 LU
+CUE_LUFS = [-20.5, -20.5, -21.5, -19.5, -20.5, -22.0]   # before the overall level; all within 2.5 LU
 CEILING_DB = -3.6
 # how long each instrument takes to reach half of its peak (measured on one note): its notes start this much early
 LAT = {"sfz:basses_pizz": .015, "sfz:celli_pizz": .02, "sfz:trumpet_stac": .01, "sfz:trumpet": .01, "sfz:trumpet_ff": .06,
        "sfz:trombone": .03, "sfz:horn": .11, "sfz:tuba": .08, "sfz:tuba_stac": .04, "sfz:clarinet": .035,
        "sfz:cellos": .04, "sfz:bassoon_stac": .035, "sfz:cellos_spic": .035, "sfz:violins_spic": .09,
-       "sfz:trumpet_harmon": .02, "gm:brass_section": .04, "gm:timpani": .007, "sfz:celesta_real": .006}
+       "sfz:violas": .09, "gm:timpani": .007}
 
 
-# ---- the two ideas everything is built on: (beat, length, pitch)
-HOOK = [(0, .4, 72), (.5, .4, 76), (1, .4, 79), (2, .4, 78), (2.5, .4, 79), (3, .4, 76),        # C:  C E G . F# G E
-        (4, .4, 74), (4.5, .4, 77), (5, .4, 81), (6, .4, 80), (6.5, .4, 81), (7, .4, 77),        # Dm: D F A . G# A F
-        (8, .4, 79), (8.5, .4, 76), (9, .4, 72), (10, .4, 71), (10.5, .4, 72), (11, .4, 74),     # C:  G E C . B C D
-        (12, .4, 74), (12.5, .4, 77), (13, .4, 74), (14, .4, 71), (15, .4, 72)]                  # G7: D F D . B C
-HERO = [(-1, .75, 72), (-.25, .25, 72), (0, 2, 79), (2, .5, 76), (2.5, .5, 79), (3, 1, 84),      # C C | G . E G C'
-        (4, .5, 81), (4.5, .5, 79), (5, .5, 77), (5.5, .5, 79), (6, 2, 84)]                      # A G F G C'
-VILLAIN = [(0, 2, 36), (2, 1, 39), (3, 1, 38), (4, 3, 35), (8, 2, 36), (10, 1, 41), (11, 1, 39),  # C Eb D | B | C F Eb
-           (12, 2, 38), (14, 2, 37), (16, 3.5, 36)]                                               # D Db | C
+# ---- the one line in the piece, low and slow under the villain: (beat, length, pitch)
+LOW_LINE = [(0, 7.5, 36), (8, 3.5, 44), (12, 3.5, 43), (16, 3.5, 36)]   # C . | Ab | G | C
 
 
 def grid(t0, spb, notes, vel=90, shift=0):
@@ -83,227 +80,112 @@ def ramp(t0, t1, g0=0.0, g1=1.0, power=2.0):
     return lambda t: g0 + (g1 - g0) * np.clip((t - t0) / (t1 - t0), 0, 1) ** power
 
 
-def thud(ns, total):
-    """A soft orchestral bass-drum thud under a hit: a sine falling from the note to 38 Hz, with a short knock."""
-    out = np.zeros((2, int(total * SR)), np.float32)
-    rng = np.random.default_rng(7)
-    for t, l, p, v in ns:
-        n = int(l * SR)
-        tt = np.arange(n) / SR
-        f = 38 + (440 * 2 ** ((p - 69) / 12) - 38) * np.exp(-tt / .06)
-        x = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-tt / (l * .3))
-        knock = sosfilt(butter(2, [150, 1200], "bandpass", fs=SR, output="sos"), rng.standard_normal(n)) * np.exp(-tt / .012)
-        x = (x + knock * .5) * np.minimum(1, (l - tt) / .03).clip(0)
-        i = int(t * SR)
-        m = min(n, out.shape[1] - i)
-        out[:, i:i + m] += x[:m] * (v / 127)
-    return out
+ROOT = {"C": (48, 43), "F": (41, 48), "G": (43, 50)}     # bass on 1, on 3
+THIRD = {"C": (52, 55), "F": (53, 57), "G": (55, 59)}    # the pizzicato pair on 2 and 4
+PAD = {"C": (48, 55, 60, 64), "F": (48, 53, 57, 60), "G": (47, 55, 59, 62)}
 
 
-def toned(inst, hz):
-    """An instrument through a gentle low-pass (12 dB per octave above `hz`): takes the edge off a bright sample."""
-    def f(ns, total):
-        return sosfilt(butter(2, hz, "lowpass", fs=SR, output="sos"), render_part(inst, ns, total), axis=1)
-    f.__name__ = inst
-    return f
+def pulse(bars, vel=84, last_half=True):
+    """The plain pulse the light cues share: (bass notes, off-beat pairs) in beats."""
+    bass, off = [], []
+    for i, c in enumerate(bars):
+        o = i * 4
+        half = last_half or i < len(bars) - 1
+        bass += [(o, .6, ROOT[c][0], vel)] + ([(o + 2, .6, ROOT[c][1], vel - 10)] if half else [])
+        off += [(o + k, .4, p, vel - 24) for k in ((1, 3) if half else (1,)) for p in THIRD[c]]
+    return bass, off
 
 
 # ---- the cues: each a list of segments (start, end, fade-in s, fade-out s, parts); a part is
 # (instrument, notes on the episode clock, gain dB[, level curve]); a segment is silent outside start..end
-def cue1(sparse):
-    t0, s = 0.16, 0.51                       # beat 4 = 2.20, beat 14 = 7.30
-    g = lambda notes, **k: grid(t0, s, notes, **k)  # noqa: E731
-    bars = ["C", "Dm", "C", "G7", "C", "C"]
-    root = {"C": (48, 43), "Dm": (50, 45), "G7": (43, 50)}   # an octave above the usual bass: it has to reach a phone
-    third = {"C": (52, 55), "Dm": (53, 57), "G7": (53, 59)}
-    hook = [n for n in HOOK] + [(b + 16, l, p) for b, l, p in HOOK[:6]] + [(20, .4, 72), (20.5, .4, 76), (21, .4, 79)]
-    if sparse:  # the hook only where nobody is speaking over it: the first bar and the fall
-        hook = HOOK[:6] + [(20, .4, 72), (20.5, .4, 76), (21, .4, 79)]
-    fall = [(21.5, .4, 78, 80), (21.9, .4, 77, 70), (22.3, .4, 76, 58), (22.72, .6, 75, 46)]   # ends hanging on Eb
-    bass, off, wood = [], [], []
-    for i, c in enumerate(bars):
-        o = i * 4
-        bass += [(o, .6, root[c][0], 92)] + ([(o + 2, .6, root[c][1], 80)] if i < 5 else [])
-        off += [(o + k, .4, p, 62) for k in ((1, 3) if i < 5 else (1,)) for p in third[c]]
-        if 1 <= i < 5:
-            wood += [(o + 1.5, .1, 76, 62), (o + 3.5, .1, 76, 70)]
-    whoosh = [(2.20 + k * .045, .2, p, 70 + 6 * k) for k, p in enumerate((84, 86, 88, 91, 93, 96))]   # she shoots up
-    poof = [(7.30 + k * .018, .9, p, 84) for k, p in enumerate((88, 84, 79, 76, 72))]                   # poof: a bus
-    parts = [
-        ("sfz:strings_pizz", g(hook, vel=84) + g(fall), -4), ("sfz:strings_pizz", chord(2.20, .3, (60, 64, 67), 104), -9),
-        ("sfz:basses_pizz", g(bass), -8), ("sfz:celli_pizz", g(off), -9), ("kit:cozy", g(wood), -16),
-        ("sfz:xylophone", whoosh, -11), ("sfz:glockenspiel", [(2.20 + 5 * .045, .5, 96, 80), (7.30, .6, 96, 70)], -15),
-        ("sfz:celesta_real", poof, -9), ("sfz:tuba_stac", [(7.30, .3, 36, 96)], -8),
-        ("kit:cozy", [(7.30, .2, 54, 88)], -16),
-        ("sfz:cellos", [(12.35, .95, 56, 60), (13.25, 1.0, 55, 50)], -15, ramp(13.3, 14.4, 1, 0, 1)),  # the sigh: Ab, G
-        ("kit:cozy", roll(14.60, 15.04, 38, 26, 78, .04), -13)]
-    return [(0.0, 15.06, 0, .02, parts)]
+def cue1(bare):
+    t0, s = 0.16, 0.51
+    bass, off = pulse(["C", "F", "C", "G", "C", "F"], last_half=False)   # the last note is at 10.87
+    parts = [("sfz:basses_pizz", grid(t0, s, bass), -9), ("sfz:celli_pizz", grid(t0, s, off), -5)]
+    return [(0.0, 11.80, 0, .5, parts)]
 
 
-def cue2(sparse):
-    t0, s = 15.06, 0.455                     # bar 3 (beat 8) = 18.70; bar 11 (beat 40) = 33.26
-    g = lambda notes, **k: grid(t0, s, notes, **k)  # noqa: E731
-    bars = ["C", "G7", "C", "C", "F", "C", "F", "G7", "C", "G7"]
-    root = {"C": (36, 43), "G7": (43, 38), "F": (41, 36)}
-    tri = {"C": (60, 64, 67), "G7": (59, 62, 65), "F": (60, 65, 69)}
-    tuba, off, snare, shaker = [], [], [], []
-    for i, c in enumerate(bars):
-        o = i * 4
-        loud = i < 2
-        beats = (0, 2) if i != 2 else (2,)
-        tuba += [(o + k, .5, root[c][0 if k == 0 else 1], 96 if loud else 74) for k in beats]
-        if i == 9:
-            off += [(o + 1, .4, p, 54) for p in tri[c]]
-            continue
-        if i != 2:
-            off += [(o + k, .4, p, 70 if loud else 54) for k in (1, 3) for p in tri[c]]
-        if i == 0:
-            snare += [(o + k, .1, 38, v) for k, v in ((0, 84), (.75, 50), (1, 78), (2, 84), (2.5, 56), (2.75, 50), (3, 80))]
-        elif i >= 3:
-            snare += [(o + 1, .1, 38, 44), (o + 3, .1, 38, 48)]
-            shaker += [(o + k * .5, .1, 70, 58 if k % 2 else 44) for k in range(8)]
-    snare += [(4, .1, 38, 84), (5, .1, 38, 80)]
+def cue2(bare):
+    t0, s = 15.06, 0.455                     # bar 3 (beat 8) = 18.70
+    bars = ["C", "G", "C", "F", "C", "F", "C", "G", "C", "G"]
+    bass, off = pulse(bars, vel=80, last_half=False)   # the last note is at 31.90
+    horns = [(i * 4, 3.7, p, 58) for i, c in enumerate(bars[:9]) if i != 2 for p in PAD[c][1:3]]
     stab = t0 + 8 * s
-    hero = [n for n in HERO[:2]] + [(0, 1.6, 79), (2, .5, 76), (2.5, .5, 79), (3, .9, 84)]
-    answers = [] if sparse else g([(22.5, .4, 67, 62), (23, .5, 72, 66), (30.5, .4, 67, 58), (31, .5, 71, 62)])
-    glitter = [(33.30 + k * .045, .9, p, 62 + 4 * k) for k, p in enumerate((84, 88, 91, 95, 96, 100, 103))]
-    groove = [
-        ("sfz:tuba_stac", g(tuba), -5), ("sfz:strings_pizz", g(off), -14),
-        ("kit:cozy", g(snare) + [(t0 + 6 * s + t, l, p, v) for t, l, p, v in roll(0, 2 * s - .03, 38, 30, 100, .045)], -10),
-        ("kit:cozy", g(shaker), -24),
-        ("sfz:trumpet", grid(stab, s, hero, vel=112), -6),
-        ("gm:brass_section", chord(stab, 1.5 * s, (48, 55, 60, 64, 67, 72), 118) + chord(stab + 3 * s, .9 * s, (55, 60, 64, 72), 104), -5),
-        ("gm:timpani", [(stab, .8, 48, 122), (stab + 3 * s, .6, 48, 100), (stab + 3.5 * s, .5, 43, 92)], -6),
-        ("kit:band", [(stab, 1.5, 49, 104)], -13),
-        ("sfz:glockenspiel", [(stab, .8, 91, 90), (stab + 3 * s, .8, 96, 80)], -13),
-        ("sfz:tuba", [(stab, 1.4 * s, 36, 112)], -7),
-        ("sfz:trumpet_stac", answers, -16)]
-    sting = [
-        ("sfz:glockenspiel", glitter, -14), ("sfz:celesta_real", [(t, l, p - 12, v) for t, l, p, v in glitter], -14),
-        ("kit:cozy", [(33.30, .5, 83, 70), (33.30, .5, 81, 64)], -20),
-        ("sfz:basses_pizz", [(33.26, .8, 48, 70)], -14)]
-    held = [   # C augmented, low and soft: "...and you gotta swallow"
-        ("sfz:cellos", [(34.95, 2.35, 48, 62)], -20), ("sfz:violins", [(34.85, 2.4, 64, 56), (34.85, 2.4, 68, 52)], -23),
-        ("sfz:basses_pizz", [(35.08, .9, 48, 64)], -18)]
-    return [(15.06, 33.20, 0, .25, groove), (33.20, 34.85, .001, .25, sting), (34.80, 38.00, .001, .5, held)]
+    groove = [("sfz:basses_pizz", grid(t0, s, bass), -10), ("sfz:celli_pizz", grid(t0, s, off), -9),
+              ("sfz:horn", grid(t0, s, horns), -17)]
+    if bare:
+        groove += [("sfz:horn", chord(stab, 3.7 * s, PAD["C"][1:3], 58), -17)]
+    else:   # "I am here!": the same horns, fuller and a little louder, with a trombone under them
+        groove += [("sfz:horn", chord(stab, 3.7 * s, (48, 55, 60, 64), 84), -12, ramp(stab + .8, stab + 1.6, 1, .5, 1)),
+                   ("sfz:trombone", chord(stab, 2 * s, (48,), 80), -15)]
+    held = [("sfz:cellos", chord(35.30, 2.2, (48, 55), 56), -21), ("sfz:violas", [(35.30, 2.2, 62, 52)], -25)]
+    return [(15.06, 33.80, 1.2, .6, groove), (35.30, 38.00, 1.0, .6, held)]
 
 
-def cue3(sparse):
-    cl = [(38.20, .78, 57, 78), (39.03, .78, 60, 76), (39.87, 1.25, 64, 80),             # A C E...
-          (42.60, .78, 63, 72), (43.43, .78, 64, 74), (44.27, .80, 60, 66), (45.10, .95, 59, 54)]   # D# E C, B (left open)
-    ticks = [(41.30 + k * .1, .05, 76 if k % 2 == 0 else 75, 56 + 4 * k) for k in range(10)]
-    run = [(41.30 + k * .1, .12, p, 50 + 2 * k) for k, p in enumerate((88, 86, 84, 83, 81, 79, 77, 76, 74, 72))]
-    return [(38.03, 46.30, .001, .4, [
-        ("sfz:clarinet", cl, -4), ("sfz:basses_pizz", [(38.20, 1.2, 45, 66), (42.60, 1.2, 45, 60)], -9),
-        ("kit:cozy", ticks, -12), ("sfz:xylophone", run, -17)])]
+def cue3(bare):
+    parts = [("sfz:cellos", chord(41.30, 2.35, (45, 52), 58) + chord(43.70, 2.3, (41, 48), 52), -7),
+             ("sfz:violas", chord(41.30, 2.35, (57, 60), 52) + chord(43.70, 2.3, (57, 60), 46), -12)]
+    return [(41.30, 46.30, 1.5, .9, parts)]
 
 
-def cue4(sparse):
+def cue4(bare):
     hit, s = 48.06, 0.84375                  # bar 7 (beat 24) = 68.31
     g = lambda notes, **k: grid(hit, s, notes, **k)  # noqa: E731
-    line_lvl = lambda t: np.where(t < hit + 4 * s, 1.0, 0.55)  # noqa: E731  (loud once, then under the scolding)
-    pulse_t, pulse_b, drone = [], [], []
-    roots = [(36, 43), (35, 43), (36, 43), (38, 43), (36, 43)]
+    timp, bass = [], []
     for bar in range(1, 5):
         o = bar * 4
-        pulse_t += [(o, .6, 48, 82), (o + 2, .6, 43, 70)]
-        pulse_b += [(o + k, .5, 36 if k != 3 else 43, 88 if k == 0 else 70) for k in range(4)]
-        drone += [(o, 3.9, p, 60) for p in roots[bar] + (48,)]
-    pulse_b += [(k, .5, 36, 80) for k in (1, 2, 3)]
-    rise = [(20 + k * .5, .3, 48 + k) for k in range(4)] + [(22 + k * .25, .2, 52 + k) for k in range(8)]   # C3 up to B3
-    rise = [(b, l, p, int(62 + 5 * i)) for i, (b, l, p) in enumerate(rise)]
+        timp += [(o, .6, 48, 72), (o + 2, .6, 43, 60)]
+        bass += [(o + k, .5, 36, 84 if k == 0 else 68) for k in (0, 2)]
     a = [
-        ("sfz:cellos", chord(46.30, 1.7, (36, 43), 90), -6, ramp(46.30, 47.95)),
-        ("synth:sub_bass", [(46.30, 1.72, 36, 90)], -12, ramp(46.30, 47.95)),
-        ("gm:tremolo_strings", chord(46.30, 1.7, (48, 49), 80), -12, ramp(46.30, 47.95)),
-        ("gm:timpani", roll(47.25, 48.0, 43, 36, 104, .07) + [(hit, 1.2, 48, 127), (hit, 1.2, 43, 120)] + g(pulse_t)
-         + [(hit + (22 + k * .25) * s, .2, 48, 70 + 6 * k) for k in range(8)], -4),
-        (thud, [(hit, 1.4, 45, 127)], -5),
-        ("kit:band", [(hit, 2.0, 49, 110), (hit, .3, 36, 120)]
-         + [(hit + 20 * s + t, l, p, v) for t, l, p, v in roll(0, 4 * s - .005, 38, 22, 112, .04)], -9),
-        ("synth:organ_gospel", chord(hit, 2.4, (36, 43, 48, 51, 55), 110), -9),
-        ("gm:brass_section", chord(hit, 1.6, (36, 48, 55, 60, 63), 122), -6),
-        ("sfz:horn", chord(hit, 1.6, (51, 55), 110), -12),
-        ("sfz:tuba", g(VILLAIN, vel=104), -5, line_lvl),
-        ("sfz:trombone", g(VILLAIN, vel=100, shift=12), -6, line_lvl),
-        ("sfz:basses_pizz", g(pulse_b), -8), ("sfz:celli_pizz", g(pulse_b, shift=12), -11),
-        ("synth:organ_soft", g(drone), -19),
-        ("sfz:cellos_spic", g(rise), -7), ("sfz:violins_spic", g(rise, shift=12), -11),
-        ("gm:tremolo_strings", chord(64.70, 3.7, (43, 55), 90), -7, ramp(64.70, 68.2, .1, 1)),
-        ("sfz:trombone", [(hit + 20 * s, 4.2 * s, 43, 100)], -8, ramp(hit + 20 * s, 68.25, .25, 1)),
-        ("sfz:tuba", [(hit + 20 * s, 4.2 * s, 31, 100)], -8, ramp(hit + 20 * s, 68.25, .25, 1))]
-    b = [("sfz:bassoon_stac", [(68.31, .16, 55, 84), (68.50, .16, 51, 68), (68.70, .3, 48, 54)], -14),
-         ("sfz:basses_pizz", [(68.70, .6, 36, 50)], -17)]
-    c = [("gm:timpani", [(69.90, .6, 48, 64), (69.90 + s, .6, 43, 70), (69.90 + 2 * s, .6, 48, 80)], -11),
-         ("sfz:basses_pizz", [(69.90, .5, 36, 72), (69.90 + s, .5, 36, 76), (69.90 + 2 * s, .5, 36, 84)], -13),
-         ("sfz:celli_pizz", [(69.90, .5, 48, 72), (69.90 + s, .5, 48, 76), (69.90 + 2 * s, .5, 48, 84)], -15),
-         ("sfz:tuba", [(69.90 + s, 1.3, 36, 84)], -12, ramp(70.7, 71.8, .5, 1)),
-         ("sfz:trombone", [(69.90 + s, 1.3, 48, 84), (69.90 + 2 * s, .5, 51, 96)], -12, ramp(70.7, 71.8, .5, 1)),
-         ("synth:organ_soft", chord(69.95, 2.1, (36, 43, 48), 80), -19, ramp(69.95, 71.8, .15, 1))]
-    return [(46.30, 68.31, .01, .006, a), (68.31, 69.88, 0, .2, b), (69.90, 71.796, 0, .008, c)]
+        ("sfz:cellos", chord(46.30, 1.7, (36, 43), 80), -9, ramp(46.30, 47.95)),
+        ("gm:timpani", [(hit, 1.2, 48, 110), (hit, 1.2, 43, 100)] + g(timp), -7),
+        ("sfz:cellos", chord(hit, 20 * s, (36, 43), 74), -12, ramp(hit + 1.5, hit + 4, 1, .45, 1)),
+        ("sfz:tuba", g(LOW_LINE, vel=84), -10, ramp(hit + 1.5, hit + 4, 1, .5, 1)),
+        ("sfz:trombone", g(LOW_LINE[:1], vel=90, shift=12), -14, ramp(hit + 1.5, hit + 4, 1, 0, 1)),
+        ("sfz:basses_pizz", g(bass) + [(hit, .8, 36, 104)], -9), ("sfz:celli_pizz", g(bass, shift=12), -13),
+        ("gm:tremolo_strings", chord(64.70, 3.7, (43, 48, 55), 90), -9, ramp(64.70, 68.2, .08, 1)),
+        ("sfz:cellos", chord(64.935, 3.5, (36, 43), 90), -10, ramp(64.935, 68.2, .3, 1)),
+        ("gm:timpani", roll(66.6, 68.30, 43, 30, 92, .09), -12)]
+    c = [("gm:timpani", [(69.90, .6, 48, 56), (69.90 + 2 * s, .6, 43, 60)], -15),
+         ("sfz:basses_pizz", [(69.90, .5, 36, 66), (69.90 + 2 * s, .5, 36, 72)], -14),
+         ("sfz:celli_pizz", [(69.90, .5, 48, 66), (69.90 + 2 * s, .5, 48, 72)], -17),
+         ("sfz:cellos", chord(69.95, 2.1, (36, 43), 70), -15, ramp(69.95, 71.2, .2, 1))]
+    return [(46.30, 68.31, .01, .006, a), (69.90, 71.796, 0, .008, c)]
 
 
-def cue5(sparse):
-    hit, s = 80.74, 60 / 132
-    hero = [(-1, .75, 72, 96), (-.25, .25, 72, 100), (0, 2, 79, 116), (2, .5, 76, 108), (2.5, .5, 79, 110), (3, 1, 84, 118),
-            (4, .5, 81, 100), (4.5, .5, 79, 84), (5, .55, 77, 64), (5.62, .8, 79, 44)]   # ...and never reaches the top
-    down = ramp(hit + 3.6 * s, hit + 5.2 * s, 1, .12, 1)
-    parts = [
-        ("kit:band", roll(80.22, 80.72, 38, 28, 108, .035) + [(hit, 2.0, 49, 116), (hit, .3, 36, 110),
-                                                               (hit + 3 * s, 1.5, 57, 100)], -8),
-        ("gm:timpani", roll(80.30, 80.72, 43, 40, 100, .06) + [(hit, .9, 48, 124), (hit + 2 * s, .3, 43, 96),
-                                                                (hit + 2.5 * s, .3, 43, 100), (hit + 3 * s, .8, 48, 118),
-                                                                (hit + 4 * s, .6, 41, 90)], -5),
-        ("sfz:trumpet", grid(hit, s, hero), -5),
-        ("sfz:trumpet_ff", grid(hit, s, hero[2:7], shift=-12), -12, down),
-        ("gm:brass_section", chord(hit, 1.9 * s, (48, 55, 60, 64, 67, 72), 120) + chord(hit + 3 * s, .95 * s, (48, 55, 60, 64, 72), 118)
-         + chord(hit + 4 * s, .9 * s, (53, 57, 60, 65), 100), -5, down),
-        ("sfz:horn", chord(hit, 1.9 * s, (55, 60, 64), 110) + chord(hit + 3 * s, .95 * s, (55, 60, 64), 108), -12, down),
-        ("sfz:tuba", [(hit, 1.8 * s, 36, 112), (hit + 3 * s, .9 * s, 36, 108), (hit + 4 * s, .9 * s, 41, 90)], -8, down),
-        ("sfz:glockenspiel", [(hit, .8, 91, 96), (hit + 3 * s, .8, 96, 96)], -12),
-        ("gm:tubular_bells", [(hit, 1.5, 72, 100), (hit + 3 * s, 1.2, 72, 96)], -12),
-        (thud, [(hit, 1.0, 45, 110)], -9)]
-    return [(80.20, 83.96, .003, .28, parts)]
+def cue5(bare):
+    hit, s = 80.74 + .05, 60 / 132      # played this softly the horns speak about 50 ms sooner than measured
+    seq = [(0, 2, "C"), (2, 2, "F"), (4, 4.4, "C")]
+    ch = lambda ps, vel: [(hit + b * s, l * s, p, vel) for b, l, n in seq for p in ps(n)]  # noqa: E731
+    parts = [("sfz:horn", ch(lambda n: PAD[n][1:], 80), -8), ("sfz:trombone", ch(lambda n: PAD[n][:1], 76), -11)]
+    if not bare:
+        parts += [("sfz:trumpet", [(hit, 2 * s, 67, 58), (hit + 2 * s, 2 * s, 69, 58), (hit + 4 * s, 4.2 * s, 72, 60)], -18)]
+    return [(80.60, 83.96, .002, 1.0, parts)]
 
 
-def cue6(sparse):
-    t0, s = 86.214, 60 / 84
-    lead = [(-1, .5, 72, 70), (-.25, .2, 72, 66), (0, 1.2, 79, 78), (2, .45, 76, 66), (2.5, .45, 79, 70),
-            (3, 1.3, 83, 74), (4.4, 1.1, 82, 54)]                       # reaches for C, lands on B, sags to Bb
-    echo = [(6, .45, 69, 70), (6.5, .45, 67, 64), (7, 1.3, 65, 56)]     # A G F... and gives up
-    voice = "ekey:toy" if sparse else toned("sfz:trumpet_harmon", 2000)
-    limp = [(voice, grid(t0, s, lead), -6), (voice, grid(t0, s, echo), -11)]
-    limp += [
-        ("sfz:tuba_stac", grid(t0, s, [(0, .4, 36, 70), (2, .4, 43, 60), (4, .4, 36, 62), (6, .4, 41, 54)]), -9),
-        ("sfz:celli_pizz", grid(t0, s, [(k, .4, p, 50) for k in (1, 3, 5) for p in (52, 55)] + [(7, .4, 53, 44), (7, .4, 57, 44)]), -13)]
-    h0, hs = 93.50, 0.475
-    back = [
-        ("sfz:strings_pizz", grid(h0, hs, HOOK[:6], vel=80), -5), ("sfz:strings_pizz", chord(95.40, .3, (48, 55, 60, 64, 72), 118), -4),
-        ("sfz:basses_pizz", [(h0, .5, 48, 84), (h0 + 2 * hs, .5, 43, 76)], -9), ("sfz:basses_pizz", [(95.40, .3, 36, 112)], -6),
-        ("sfz:celli_pizz", [(h0 + hs, .3, 52, 56), (h0 + hs, .3, 55, 56), (h0 + 3 * hs, .3, 52, 56), (h0 + 3 * hs, .3, 55, 56)], -10),
-        ("sfz:celli_pizz", [(95.40, .3, 48, 104)], -9),
-        ("kit:cozy", [(h0 + 1.5 * hs, .1, 76, 60), (95.40, .1, 76, 96), (95.40, .2, 36, 84)], -14),
-        ("sfz:xylophone", [(95.40, .2, 84, 90)], -14)]
-    return [(85.45, 92.40, 0, .2, limp), (93.48, 95.75, 0, .05, back)]
+def cue6(bare):
+    parts = [("sfz:cellos", chord(88.80, 2.2, (48, 55), 54) + chord(91.00, 1.9, (48, 53), 48), -8),
+             ("sfz:clarinet", [(88.80, 2.15, 52, 50), (91.00, 1.9, 53, 44)], -15)]
+    return [(88.80, 93.30, 1.5, .7, parts)]
 
 
 CUE_FN = [cue1, cue2, cue3, cue4, cue5, cue6]
 META = [  # name, bpm, key, what it is
-    ("Tiptoe", 117.65, "C major", "Pizzicato strings play the sly hook (C E G, F# G E) over pizzicato basses and celli and a "
-     "woodblock; a xylophone whoosh at 2.20, a celesta 'poof' with a tuba bump at 7.30; the hook falls away into the dip "
-     "at 11.8, a two-note cello sigh, a soft snare roll into cue 2."),
-    ("Mister Mighty", 131.87, "C major", "Tuba oom-pah, pizzicato off-beats and a parade snare; the hero fanfare's first bar "
-     "on trumpet, brass, timpani and a cymbal with its downbeat on 18.70; a quiet groove under the dialogue with two "
-     "small trumpet answers; glockenspiel and celesta glitter at 33.30; a held C augmented chord on low strings."),
-    ("Ten months", 72.0, "A minor", "The hook at walking pace on one low clarinet (A C E, then D# E C, ending open on B), "
-     "two bass notes, a woodblock and xylophone ticking run for the calendar at 41.3-42.3."),
-    ("Tremble", 71.11, "C minor", "A low swell under the shadow, the hit on 48.06 (timpani, bass drum, organ, low brass), "
-     "a tuba and trombone line (C Eb D B, C F Eb D Db C) over a slow timpani and bass pulse, a chromatic run with snare "
-     "and timpani rolls from 64.9, a dead stop at 68.31 with a three-note bassoon fall, a restart at 69.90, cut at 71.80."),
-    ("Number one", 132.0, "C major", "Silent to 80.2; a snare roll, then the hero fanfare with its downbeat on 80.74 on full "
-     "brass, timpani, cymbals and bells; the players drop out through the second bar and it stops short of its last note."),
-    ("Number two", 84.0, "C major", "The hero fanfare on one harmon-muted trumpet that reaches for the top C, lands on B "
-     "and sags; a limp tuba and pizzicato; a rest; the hook again at 93.5 and a one-chord pizzicato button at 95.40.")]
+    ("Light", 117.65, "C major", "Pizzicato basses on 1 and 3 and a pizzicato third on 2 and 4 (C, F, C, G, C, F); the last "
+     "note is at 10.87 and the cue is silent from 11.80. No accents at 2.2 or 7.3."),
+    ("Heroic", 131.87, "C major", "Fades in over 1.2 s: the same pulse with two soft horns holding each chord; at 18.70 the "
+     "horns step up to a fuller C chord with a trombone, then settle; the last note is at 31.90 and it is silent "
+     "33.80-35.30; an open chord (C G D) on cellos and violas fades in from 35.30 and is gone by 38.00."),
+    ("Deflated", 60.0, "A minor", "Silent until 41.30; two held chords on cellos and violas (A minor, then F at 43.70) "
+     "fading in over 1.5 s and out from 45.4. No pulse (the tempo is nominal)."),
+    ("Menacing", 71.11, "C minor", "A low cello swell from 46.30, a timpani and low-string downbeat on 48.06, a cello drone "
+     "(C G) with a slow tuba line (C, Ab, G, C) over a timpani and pizzicato pulse on 1 and 3, tremolo strings and a soft "
+     "timpani roll growing from 64.7, a dead stop at 68.31, silence, the pulse again softly from 69.90, cut at 71.80."),
+    ("A small win", 132.0, "C major", "Silent to 80.60; three warm chords (C, F, C) on horns and trombone with a soft trumpet "
+     "on top, on 80.74, 81.65 and 82.56, fading out by 83.96. No drums."),
+    ("Sheepish", 60.0, "C major", "Silent until 88.80; two held chords on cellos with a low clarinet (C, then F over C at "
+     "91.00) fading in over 1.5 s and out by 93.30; silent under the last line. No pulse (the tempo is nominal).")]
+OUTS = [(11.80, 15.06), (33.80, 35.30), (38.00, 41.30), (68.31, 69.90), (71.80, 80.60), (83.96, 88.80), (93.30, 95.75)]
 
 
 # ---- rendering
@@ -477,8 +359,7 @@ def check(folder=OUT, name="ep1_music_full.wav"):
     rep = {"file": name, "sample_rate": sr, "samples": int(y.shape[1]), "seconds": y.shape[1] / sr,
            "lufs": round(lufs(y, sr), 2), "true_peak_db": round(true_peak_db(y, sr), 2),
            "silence_71.80_78.70_peak_db": round(db(np.abs(seg(*SILENCE)).max()), 1),
-           "silence_78.70_80.20_peak_db": round(db(np.abs(seg(78.70, 80.20)).max()), 1),
-           "silence_84.00_85.24_peak_db": round(db(np.abs(seg(84.00, 85.24)).max()), 1)}
+           "outs_peak_db": {f"{a:.2f}-{b:.2f}": round(db(np.abs(seg(a, b)).max()), 1) for a, b in OUTS}}
     hits = {}
     for label, target in HITS.items():
         at, rise = onset(t, lv, target)
@@ -507,34 +388,49 @@ def check(folder=OUT, name="ep1_music_full.wav"):
     ls = [c["lufs"] for c in rep["cues"]]
     rep["cue_lufs_spread"] = round(max(ls) - min(ls), 2)
     rep["cue5_doorbell_clear_from"] = round(float(np.nonzero(m[:int(85.0 * sr)] > 10 ** (-70 / 20))[0][-1]) / sr, 3)
-    rep["button_onset"] = round(onset(t, lv, 95.40, pre=(-.25, -.05), look=.08)[0], 4)
+    rep["last_sound"] = round(float(np.nonzero(m > 10 ** (-70 / 20))[0][-1]) / sr, 3)
     return rep
 
 
 def melody_report():
-    v = lambda ns: [(b, l, p, 90) for b, l, p in ns]  # noqa: E731
-    return {"hook": critic.melody_rules(v(HOOK)), "hero": critic.melody_rules(v([(b + 1, l, p) for b, l, p in HERO])),
-            "villain": critic.melody_rules(v(VILLAIN))}
+    """The only line in the piece is the tuba's four long notes: the critic's melody rules on it, for the record."""
+    return {"low_line": critic.melody_rules([(b, l, p, 90) for b, l, p in LOW_LINE])}
 
 
-NOTES = """# "In this anime..." Episode 1 underscore (made {date} with tools/in_this_anime_music.py)
+NOTES = """# "In this anime..." Episode 1 underscore, plain version (made {date} with tools/in_this_anime_music.py)
 
 **Nobody has listened to this yet.** It was written and checked by numbers only (loudness, peaks, onsets, spectra).
 
-**Style:** a small comedy pit orchestra, not a track: pizzicato strings, tuba, woodblock, celesta and one clarinet, with
-real brass and timpani only at the three moments the picture asks for them. Chosen because plucked and low instruments
-decay fast and sit mostly under 300 Hz or in short notes, so near-constant dialogue stays clear, and because playing the
-hero and villain music completely straight is what makes the sneeze and the bathrobe funny. Two ideas carry it: a sly
-tiptoe hook (cues 1, 3 and the very end) and a hero fanfare (cue 2 at "I am here!", cue 5 too grand, cue 6 limp on a
-muted trumpet that misses its top note). Original notes; no existing tune is quoted or imitated.
+**Style:** plain background underscore after the owner's two corrections (not overpowering, quirky or the main thing;
+and the music goes out for the twists and comes back gently). Low strings, a little soft brass, timpani and one clarinet:
+pizzicato basses and cellos keep a steady pulse for the light opening, two soft horns warm it for the hero, held
+violas and cellos for the walk home, a cello drone with tuba and timpani for the villain, three brass chords for the
+win, cellos and a low clarinet for the ending. Harmony is C, F and G (A minor and F in cue 3, C minor in cue 4). There
+is no melody anywhere: the moods differ by tempo, register and instrument only.
 
-**Alternate:** `alternates/ep1_music_full_sparse.wav` (same timings and levels): the hook plays only where nobody is
-speaking, the trumpet answers in cue 2 are gone, and cue 6's fanfare is on a toy piano instead of the muted trumpet.
+**Music is out (digital zero) at:** {outs}.
+Returns: cue 2 fades in over 1.2 s, the chord under the whisper over 1.0 s, cue 3 and cue 6 over 1.5 s, the restart at
+69.90 is two soft bass notes under a swelling cello, and the brass at 80.74 are horns with a slow attack and no drums.
 
-**Could not do / know:** no listening test; the hits are placed from the brief's timestamps, not checked against the
-picture; cue 3 uses a soft bass note and the calendar ticks besides the one clarinet. The harmon-muted trumpet in cue 6
-is bright even after a 2 kHz low-pass (about as much energy above 3 kHz as below): if it pokes through Mighty's lines,
-use the sparse alternate's toy piano. Cue 4 is mostly below 300 Hz, so on a phone speaker it reads quieter than the rest.
+**Toned down or left out from the brief:**
+- Left out: the sly hook (with its slow version in cue 3 and its return at the end), the accents at 2.2 and 7.3, the
+  sad-trombone moment at 11.8, the glitter sting at 33.3 (it would ring into the 33.8 out), the calendar ticking run,
+  the deflating fall at 68.3, the kazoo / toy piano / muted trumpet, the closing button, every snare roll and cymbal.
+- Toned down: "I am here!" (18.70) is a fuller horn chord, not a brass stab; the villain's entrance (48.06) is timpani
+  and low strings, no organ or brass blast; the build to 68.31 is tremolo strings swelling, no rising run; the victory
+  fanfare (80.74) is three warm chords.
+- Shortened by the outs: cue 3 scores only 41.3-46.3 and cue 6 only 88.8-93.3 (two held chords each).
+- Kept as asked: the dead stop at 68.31, the restart at 69.90, the hard out at 71.80, the silence to 78.70 and under
+  "Bless me", clear of the doorbell by 84.0.
+
+**Alternate:** `alternates/ep1_music_full_bare.wav` (same timings and levels) also drops the accent at 18.70 and the
+trumpet on top in cue 5. The first, colourful version (hook, fanfares, comedy touches) is no longer in this folder; it
+can be re-rendered from commit 41becab of tools/in_this_anime_music.py.
+
+**Could not do / know:** no listening test; hits and outs are placed from the timestamps given, not checked against
+the picture. Cue 4 is mostly below 300 Hz, so on a phone speaker it reads quieter than the rest. The whole file is
+levelled to -20 LUFS as the contract says, which makes this sparse music fairly present while it plays: the video mix
+may want its music bus lower than for a busier track.
 
 {table}
 """
@@ -546,18 +442,18 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     (OUT / "alternates").mkdir(exist_ok=True)
     if "--check" not in sys.argv:
-        for sparse, path in ((False, OUT / "ep1_music_full.wav"), (True, OUT / "alternates" / "ep1_music_full_sparse.wav")):
+        for sparse, path in ((False, OUT / "ep1_music_full.wav"), (True, OUT / "alternates" / "ep1_music_full_bare.wav")):
             cues = []
             for i in range(len(CUES)):
                 cues.append(render_cue(i, sparse))
-                print("rendered cue", i + 1, "sparse" if sparse else "", flush=True)
+                print("rendered cue", i + 1, "bare" if sparse else "", flush=True)
             y = master(cues)
             write_wav(y, path)
             if not sparse:
                 for i, (a, b) in enumerate(CUES):
                     write_wav(y[:, int(round(a * OUT_SR)):int(round(b * OUT_SR))], OUT / f"cue{i + 1}.wav")
     rep = check()
-    alt = check(OUT / "alternates", "ep1_music_full_sparse.wav")
+    alt = check(OUT / "alternates", "ep1_music_full_bare.wav")
     info = {"title": "In this anime... Episode 1 underscore", "file": "ep1_music_full.wav", "sample_rate": OUT_SR,
             "seconds": TOTAL, "listened_to": False,
             "cues": [{"file": f"cue{i + 1}.wav", "name": META[i][0], "start": a, "end": b, "bpm": META[i][1], "key": META[i][2],
@@ -566,19 +462,21 @@ def main():
                      for i, (a, b) in enumerate(CUES)],
             "silence": {"start": SILENCE[0], "end": SILENCE[1]}, "checks": rep, "alternate_checks": alt,
             "critic_melody_rules": melody_report(),
-            "credits": "Sounds: VSCO-2 CE, VCSL (Versilian Studios, CC0); Sonatina Symphonic Orchestra (CC Sampling Plus); "
-                       "FreePats Clarinet (CC0); Unruly Drums (Karoryfer, CC0); MuldjordKit (DrumGizmo team, CC-BY 4.0); "
-                       "GeneralUser GS (S. Christian Collins); MouthMixer's own synths."}
+            "outs": [{"start": a, "end": b} for a, b in OUTS],
+            "credits": "Sounds: VSCO-2 CE (Versilian Studios, CC0); Sonatina Symphonic Orchestra (CC Sampling Plus); "
+                       "FreePats Clarinet (CC0); GeneralUser GS (S. Christian Collins)."}
     (OUT / "info.json").write_text(json.dumps(info, indent=1), encoding="utf-8")
     rows = ["| Check | Result |", "|---|---|",
             f"| Length | {rep['samples']} samples at {rep['sample_rate']} Hz = {rep['seconds']:.3f} s |",
             f"| Loudness | {rep['lufs']} LUFS integrated, true peak {rep['true_peak_db']} dBFS |",
-            f"| Silence 71.80-78.70 | peak {rep['silence_71.80_78.70_peak_db']} dBFS (digital zero) |"]
+            f"| Silence 71.80-78.70 | peak {rep['silence_71.80_78.70_peak_db']} dBFS (digital zero) |",
+            f"| Loudest sample in any out | {max(rep['outs_peak_db'].values())} dBFS |"]
     rows += [f"| {k} ({v['target']}) | {v['measured']} s ({v['error_ms']:+} ms) |" for k, v in rep["hits"].items()]
     rows += [f"| Cue {c['cue']} | {c['lufs']} LUFS, 300-3000 Hz share {c['band_300_3000_db']} dB |" for c in rep["cues"]]
     rows += [f"| Cue loudness spread | {rep['cue_lufs_spread']} LU |"]
-    (OUT / "NOTES.md").write_text(NOTES.format(date=datetime.date.today().isoformat(), table="\n".join(rows)), encoding="utf-8")
-    print(json.dumps({"main": rep, "sparse": alt, "melody": info["critic_melody_rules"]}, indent=1))
+    (OUT / "NOTES.md").write_text(NOTES.format(date=datetime.date.today().isoformat(), table="\n".join(rows),
+                                                 outs=", ".join(f"{a:.2f}-{b:.2f}" for a, b in OUTS)), encoding="utf-8")
+    print(json.dumps({"main": rep, "bare": alt, "melody": info["critic_melody_rules"]}, indent=1))
 
 
 if __name__ == "__main__":
