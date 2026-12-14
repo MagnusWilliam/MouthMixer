@@ -1000,6 +1000,68 @@ def main(only):
     order = [k[0] for k in K]
     info = {k: info[k] for k in order if k in info}
     info_path.write_text(json.dumps(info, indent=1, default=float))
+    sheet(info)
+
+
+# ---------------------------------------------------------------- the listening sheet (one page, about 4 minutes)
+SHEET = [
+    ("1. The punch combo (heard every few seconds)", [("PunchSwing", 1), ("PunchJab", 1), ("PunchSwing", 2), ("PunchCross", 1),
+     ("PunchSwing", 3), ("PunchHook", 1), ("PunchSwing", 4), ("PunchFinisher", 1)], "Does a fist on a rusty steel mech sound like that? Too big / too small?"),
+    ("2. Same sound, five takes (should feel like one sound, never a copy)", [("PunchJab", i) for i in range(1, 6)] +
+     [("Footstep", i) for i in range(1, 6)] + [("UiTick", i) for i in range(1, 6)], "Any take that sticks out?"),
+    ("3. Moving", [("Jump", 1), ("DoubleJump", 1), ("Dash", 1), ("Land", 1)], "Cartoon-real sneakers on a steel deck?"),
+    ("4. Hits, KO, revive", [("PoundHit", 1), ("SlamThud", 1), ("Hurt", 1), ("Knockdown", 1), ("Out", 1), ("ReviveUp", 1)],
+     "Funny and physical, never scary?"),
+    ("5. Scrapjaw", [("Telegraph", 1), ("Stomp", 1), ("Stomp", 2), ("Quake", 1), ("Crackle", 1), ("Lightning", 1), ("Roar", 1),
+     ("Siren", 1)], "A big rusty machine (not a monster, not a sci-fi beep)?"),
+    ("6. MERGE! and the six merge moves", [("Merge", 1), ("MergeRockNado", 1), ("MergeBananaNado", 1), ("MergeBananaFall", 1),
+     ("MergeFrostFall", 1), ("MergeTidalFall", 1), ("MergeBombNado", 1)], "Does each one sound like its name?"),
+    ("7. Menus, cards, pickups", [("UiOpen", 1), ("UiBack", 1), ("Pop", 1), ("StickerPop", 1), ("OrbPick", 1), ("RunnerDing", 1),
+     ("UiBuy", 1)], "Wood-and-card carnival UI, not a phone beep?"),
+    ("8. The strength tester", [("TesterHit", 1), ("TesterRise", 1), ("TesterBell", 1), ("TesterHit", 2), ("TesterRise", 2),
+     ("TesterFail", 1)], "Fairground high-striker?"),
+]
+MUSIC = [("Scrapyard Lounge v1 (ships today)", "../boss-your-friends/musicLobby.ogg"),
+         ("Scrapyard Lounge v5 (carnival colour: accordion, glockenspiel, xylophone)", "../boss-your-friends/musicLobby_v5.ogg")]
+
+
+def sheet(info):
+    import html as H
+    rows = []
+    for title, items, q in SHEET:
+        files = [f"{k}_{n}.ogg" for k, n in items if k in info]
+        secs = sum(next(r["seconds"] for r in info[k]["variants"] if r["file"] == f"{k}_{n}.ogg") for k, n in items if k in info)
+        names = ", ".join(f"{k} {n}" for k, n in items)
+        rows.append(f"""<section><h2>{H.escape(title)}</h2><p class=m>{H.escape(names)} &middot; {secs:.0f} s</p>
+<button onclick='playSeq({files!r}, this)'>&#9654; play</button> <span class=q>{H.escape(q)}</span>
+<label><input type=radio name="{H.escape(title)}" value=good> good</label>
+<label><input type=radio name="{H.escape(title)}" value=redo> redo</label>
+<input class=note placeholder="which one / what's wrong" data-t="{H.escape(title)}"></section>""")
+    music = "".join(f"<p>{H.escape(t)}<br><audio controls preload=none src='{f}'></audio></p>" for t, f in MUSIC)
+    page = f"""<!doctype html><meta charset=utf-8><title>BYF sound effects v1: listening sheet</title>
+<style>body{{font:15px system-ui;max-width:760px;margin:24px auto;padding:0 12px}}section{{border-top:1px solid #ccc;padding:8px 0}}
+h2{{font-size:16px;margin:4px 0}}.m{{color:#666;font-size:12px;margin:2px 0}}.q{{margin:0 8px}}.note{{width:100%;margin-top:4px}}
+button{{font-size:15px}}</style>
+<h1>Boss Your Friends: new sound effects (about 4 minutes)</h1>
+<p>Headphones, game volume. Press play on each block in order. Each sound plays once, with a short gap. Mark good or redo
+and say which one if something is off. Then press <b>copy my notes</b> and paste them to Claude.</p>
+{''.join(rows)}
+<section><h2>9. Lobby music (the only music question)</h2><p class=q>Keep v1, or do you like the carnival colour better?
+Play the first 20 s of each.</p>{music}
+<label><input type=radio name=music value=v1> keep v1</label> <label><input type=radio name=music value=v5> use v5</label></section>
+<p><button onclick=copyNotes()>copy my notes</button> <span id=done></span></p>
+<p class=m>All 147 files, their numbers and licences: info.json and notes.md in this folder.</p>
+<script>
+let busy=false;
+async function playSeq(files, btn){{ if(busy) return; busy=true; btn.disabled=true;
+ for(const f of files){{ const a=new Audio(f); await new Promise(r=>{{a.onended=r;a.onerror=r;a.play().catch(r);}});
+  await new Promise(r=>setTimeout(r,450)); }} busy=false; btn.disabled=false; }}
+function copyNotes(){{ const out=[]; document.querySelectorAll('section').forEach(s=>{{ const h=s.querySelector('h2').textContent;
+ const c=s.querySelector('input[type=radio]:checked'); const n=s.querySelector('.note');
+ out.push(h+': '+(c?c.value:'-')+(n&&n.value?' ('+n.value+')':'')); }});
+ navigator.clipboard.writeText(out.join('\\n')).then(()=>document.getElementById('done').textContent='copied'); }}
+</script>"""
+    (OUT / "index.html").write_text(page, encoding="utf-8")
 
 
 if __name__ == "__main__":
