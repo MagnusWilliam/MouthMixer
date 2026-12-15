@@ -623,6 +623,7 @@ KIND = {"PunchJab": "hit", "PunchCross": "hit", "PunchHook": "hit", "PunchFinish
         "DoubleJump": "air", "Dash": "air", "Land": "hit", "Crackle": "air", "Lightning": "air", "Siren": "tonal",
         "OrbPick": "tonal", "TesterHit": "hit", "TesterRise": "air", "TesterBell": "tonal", "TesterFail": "tonal"}
 PUNCHES = ["PunchJab", "PunchCross", "PunchHook", "PunchFinisher"]
+LOUD = PUNCHES + ["Land"]  # short hits: the limiter may take 6 dB to reach the level
 WORDS = {
     "Punches": "the punch sounds like hitting a drum instead of a blunt punch",
     "Jump": "still sounds like a drum getting scratched", "DoubleJump": "still sounds like a drum getting scratched",
@@ -643,6 +644,7 @@ OPT = OUT / "options"
 LICENCE = ("VCSL + VSCO 2 CE samples: CC0 1.0 (Versilian Studios); Pixabay recordings: Pixabay Content License "
            "(free for commercial use, no attribution; author + page per file in sources); processing + "
            "arrangement: original (mouthmixer tools/byf_sfx_v3.py)")
+VER, PREV = "v3", "v2"  # byf_sfx_v4 reuses render/pick/page/notes with these changed
 
 
 def render(only):
@@ -655,7 +657,7 @@ def render(only):
         if key not in OPTS or (only and key not in only):
             continue
         kind = KIND[key]
-        allow = (6.0 if key in PUNCHES + ["Land"] else 4.0) if kind == "hit" else 6.0
+        allow = (6.0 if key in LOUD else 4.0) if kind == "hit" else 6.0
         db[key] = {"slot": slot or "NEW", "new_slot": slot is None, "plays_on": where, "family": family, "kind": kind,
                    "lufs_m_target": target, "options": {}}
         for L, (fn, what) in OPTS[key].items():
@@ -715,7 +717,7 @@ def pick(picks):
                                                                                      "family", "kind", "lufs_m_target")},
                      "layers": o["what"], "variants": rows, "variants_distinct": o["variants_distinct"], "hit_at_s": 0.0,
                      "variant_lufs_spread": round(max(lv) - min(lv), 2), "sources": o["sources"],
-                     "v3": f"REDONE with options: option {L} picked ({who})", "licence": LICENCE}
+                     VER: f"REDONE with options: option {L} picked ({who})", "licence": LICENCE}
     order = [k[0] for k in B.K]
     info = {k: info[k] for k in order if k in info}
     ip.write_text(json.dumps(info, indent=1, default=float))
@@ -741,10 +743,12 @@ def page(db):
     import html as H
     import json
     sec = []
-    groups = [("Punches", PUNCHES)] + [(k, [k]) for k in OPTS if k not in PUNCHES]
+    groups = [("Punches", PUNCHES)] if PUNCHES[0] in OPTS else []
+    groups += [(k, [k]) for k in OPTS if k not in PUNCHES]
     for title, keys in groups:
         cells = []
-        for L in "ABCD":
+        letters = list(db[keys[0]]["options"])
+        for L in letters:
             if title == "Punches":
                 seq = []
                 for i, k in enumerate(keys):
@@ -755,9 +759,9 @@ def page(db):
             what = db[keys[0]]["options"][L]["what"]
             cells.append(f"""<div class=opt><button onclick="playSeq({H.escape(json.dumps(seq))}, this)">&#9654; {L}</button>
 <div class=w2>{H.escape(what)}</div></div>""")
-        radios = " ".join(f'<label><input type=radio name="{title}" value={v}> {v}</label>' for v in "ABCD") + \
+        radios = " ".join(f'<label><input type=radio name="{title}" value={v}> {v}</label>' for v in letters) + \
             f' <label><input type=radio name="{title}" value=none> none</label>'
-        n = len(db[keys[0]]["options"]["A"]["variants"])
+        n = len(db[keys[0]]["options"][letters[0]]["variants"])
         hint = ("each plays the combo: swing + jab, cross, hook, finisher, then a 2nd jab" if title == "Punches"
                 else f"each plays {min(n, 4)} takes")
         sec.append(f"""<section><h2>{H.escape(title if title != 'Punches' else 'Punches (Jab, Cross, Hook, Finisher: one pick for all four)')}</h2>
@@ -765,16 +769,16 @@ def page(db):
 <div class=row>{''.join(cells)}</div>
 <div class=pk data-t="{H.escape(title)}">Pick: {radios}<input class=note placeholder="note (optional)"></div></section>""")
     kept_txt = ", ".join(f"{k} ({v})" for k, v in KEPT.items())
-    out = f"""<!doctype html><meta charset=utf-8><title>BYF sound effects v3: pick an option</title>
+    out = f"""<!doctype html><meta charset=utf-8><title>BYF sound effects {VER}: pick an option</title>
 <style>body{{font:15px system-ui;max-width:860px;margin:24px auto;padding:0 12px}}section{{border-top:1px solid #ccc;padding:8px 0}}
 h2{{font-size:16px;margin:4px 0}}.m{{color:#666;font-size:12px}}.w{{color:#555;font-style:italic;margin:2px 0}}
 .row{{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:6px 0}}.opt button{{font-size:15px;width:100%}}
 .w2{{font-size:12px;color:#444;margin-top:2px}}.note{{width:100%;margin-top:4px}}</style>
-<h1>Boss Your Friends: sound effects v3 (options)</h1>
-<p>Your notes on v2, redone as 3-4 options per sound. Headphones, game volume. Play A, B, C, D, pick the best one
+<h1>Boss Your Friends: sound effects {VER} (options)</h1>
+<p>Your notes on {PREV}, redone as options. Headphones, game volume. Play each letter, pick the best one
 (or none), add a note if you like, then press <b>copy my notes</b> and paste them to Claude.</p>
 {''.join(sec)}
-<section><h2>Kept from v2</h2><p class=m>{H.escape(kept_txt)}</p></section>
+<section><h2>Kept from {PREV}</h2><p class=m>{H.escape(kept_txt)}</p></section>
 <p><button onclick=copyNotes()>copy my notes</button> <span id=done></span></p>
 <p class=m>Numbers, sources and licences: options.json, info.json and notes.md in this folder.</p>
 <script>
@@ -784,16 +788,16 @@ async function playSeq(items, btn){{ if(busy) return; busy=true; btn.disabled=tr
   await new Promise(r=>setTimeout(r,gap)); }} busy=false; btn.disabled=false; }}
 function copyNotes(){{ const out=[]; document.querySelectorAll('.pk').forEach(p=>{{ const c=p.querySelector('input[type=radio]:checked');
  const n=p.querySelector('.note'); out.push(p.dataset.t+': '+(c?c.value:'-')+(n.value?' ('+n.value+')':'')); }});
- navigator.clipboard.writeText('BYF SFX v3 picks\\n'+out.join('\\n')).then(()=>document.getElementById('done').textContent='copied'); }}
+ navigator.clipboard.writeText('BYF SFX {VER} picks\\n'+out.join('\\n')).then(()=>document.getElementById('done').textContent='copied'); }}
 </script>"""
     (OUT / "index.html").write_text(out, encoding="utf-8")
 
 
 def notes(db):
     """notes.md: what each option is, its numbers and every source with its licence."""
-    lines = ["# BYF sound effects v3: options", "",
-             "Redo of the keys the user sent back after v2, as options A-D per key (the user: 'give me like a bunch of",
-             "options, so then I'll just pick the best one'). Pick with `python tools/byf_sfx_v3.py --pick Punches=B Jump=C ...`;",
+    lines = [f"# BYF sound effects {VER}: options", "",
+             f"Redo of the keys the user sent back after {PREV}, as options per key (the user: 'give me like a bunch of",
+             f"options, so then I'll just pick the best one'). Pick with `python tools/byf_sfx_{VER}.py --pick Key=B ...`;",
              "until then each key's normal files are option A (a default, not the user's pick).", "",
              "Licences: " + LICENCE + ".", "",
              "Checks per file (tools/byf_sfx_spec.py): line = share of frames with a narrow tonal peak (whistle, bell, beep),",

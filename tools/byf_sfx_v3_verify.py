@@ -6,7 +6,7 @@
 2. Direction: TesterRise must climb and TesterFail must fall: f0 (pyin) for the tonal ones, spectral centroid of the
    build for the noisy ones; semitones first-third -> last-third of the voiced/loud part.
 3. A spectrogram contact sheet of every option's first take (one image).
-Usage: python tools/byf_sfx_v3_verify.py [sheet.png]
+Usage: python tools/byf_sfx_v3_verify.py [sheet.png] [page folder, default the v3 one]
 """
 import json
 import re
@@ -85,11 +85,11 @@ def main(sheet_png=None):
             sf.read(str(f))
         except Exception as e:  # noqa: BLE001
             bad.append(f"{f.name}: {e}")
-    radio_ok = all(v == ["A", "B", "C", "D", "none"] for v in p.radios.values())
-    print(f"page: {len(p.plays)} play buttons, {len(files)} files named, {len(p.radios)} pick groups "
-          f"(radios A-D+none: {radio_ok}), {p.notes} note boxes, copy button {p.copy}; "
-          f"{len(allf)} .ogg decoded in the folder; bad: {bad or 'none'}")
     db = json.loads((OUT / "options.json").read_text())
+    radio_ok = all(v == [*db.get(k, db.get("PunchJab"))["options"], "none"] for k, v in p.radios.items())
+    print(f"page: {len(p.plays)} play buttons, {len(files)} files named, {len(p.radios)} pick groups "
+          f"(radios = options + none: {radio_ok}), {p.notes} note boxes, copy button {p.copy}; "
+          f"{len(allf)} .ogg decoded in the folder; bad: {bad or 'none'}")
     for key, want in (("TesterRise", "up"), ("TesterFail", "down")):
         for L, o in db[key]["options"].items():
             ds = [direction(OUT / "options" / r["file"], key == "TesterFail") for r in o["variants"]]
@@ -110,4 +110,6 @@ def main(sheet_png=None):
 
 
 if __name__ == "__main__":
+    if len(sys.argv) > 2:
+        OUT = Path(sys.argv[2]).resolve()
     sys.exit(0 if main(sys.argv[1] if len(sys.argv) > 1 else None) else 1)
