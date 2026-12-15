@@ -158,6 +158,12 @@ def r_dash(rng, v):
     return B.mix(0.55, (whoosh, 0, 0), (cloth, 0.01, -3))
 
 
+def r_dash_nojacket(rng, v):
+    """Dash A without the jacket swish (the user's v3 pick: 'remove the jacket swish if you can'): the recorded whoosh
+    alone, same take and pitch as A."""
+    return B.hp(B.cut(B.pitch(P("mv_simplewhoosh"), rng.uniform(0.85, 1.0)), 0.55, 0.35), 220, 4)
+
+
 def r_land(rng, v):
     """Feet on the deck: a recorded landing (body + shoes), a sneaker scuff, cloth settling."""
     core = [P("mv_land2"), P("mv_humanimpact"), slices("mv_landtile", 6, 0.45)[0], slices("mv_landtile", 6, 0.45)[2]][v % 4]
@@ -588,7 +594,8 @@ OPTS = {  # key: {letter: (recipe, what is in it)}
     "DoubleJump": {"A": (r_doublejump, "shirt flap + light whoosh + a second swish"), "B": (_k(whoosh_only, "dj"), "one recorded whoosh"),
                    "C": (_k(cloth_only, "dj"), "two cloth flaps"), "D": (_k(game_foley, "dj"), "real shoe tap + whoosh")},
     "Dash": {"A": (r_dash, "whoosh + jacket swish"), "B": (_k(whoosh_only, "dash"), "one recorded whoosh"),
-             "C": (_k(cloth_only, "dash"), "sword-swish cloth foley"), "D": (_k(game_foley, "dash"), "shoe push + whoosh")},
+             "C": (_k(cloth_only, "dash"), "sword-swish cloth foley"), "D": (_k(game_foley, "dash"), "shoe push + whoosh"),
+             "E": (r_dash_nojacket, "A without the jacket swish (user pick, 12-14)")},
     "Land": {"A": (r_land, "recorded landing + scuff + cloth"), "B": (land_b, "recorded landing only"),
              "C": (land_c, "soft body thump + cloth settle"), "D": (land_d, "real shoe landing + soft body thump")},
     "Crackle": {"A": (r_crackle, "charge-ups y2/y4/full + arcing + sub"), "B": (crackle_b, "air rushing in + growing arcing (no whine)"),
