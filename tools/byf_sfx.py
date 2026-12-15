@@ -1033,7 +1033,7 @@ def sheet(info):
         secs = sum(next(r["seconds"] for r in info[k]["variants"] if r["file"] == f"{k}_{n}.ogg") for k, n in items if k in info)
         names = ", ".join(f"{k} {n}" for k, n in items)
         rows.append(f"""<section><h2>{H.escape(title)}</h2><p class=m>{H.escape(names)} &middot; {secs:.0f} s</p>
-<button onclick='playSeq({files!r}, this)'>&#9654; play</button> <span class=q>{H.escape(q)}</span>
+<button onclick="playSeq({H.escape(json.dumps(files))}, this)">&#9654; play</button> <span class=q>{H.escape(q)}</span>
 <label><input type=radio name="{H.escape(title)}" value=good> good</label>
 <label><input type=radio name="{H.escape(title)}" value=redo> redo</label>
 <input class=note placeholder="which one / what's wrong" data-t="{H.escape(title)}"></section>""")
