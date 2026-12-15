@@ -23,7 +23,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import byf_sfx as B  # noqa: E402
 
 SR = B.SR
-V1 = B.OUT
+V1 = B.OUT  # the previous version (kept keys are copied from here)
+PREV, THIS = "v1", "v2"
+LICENCE = ("VCSL + VSCO 2 CE samples: CC0 1.0 (Versilian Studios); synthesis + arrangement: "
+           "original (mouthmixer tools/byf_sfx_v2.py)")
 OUT = B.ROOT / "listening" / "boss-your-friends-sfx-v2"
 VS = B.V.parent / "VSCO-2-CE"
 PERC = "Percussion"
@@ -500,7 +503,7 @@ def main(only):
             if not only:
                 for r in v1[key]["variants"]:
                     shutil.copy2(V1 / r["file"], OUT / r["file"])
-                info[key] = {**v1[key], "v2": "kept: v1 file unchanged (" + KEPT_NOTE.get(key, "") + ")"}
+                info[key] = {**v1[key], THIS: f"kept: {PREV} file unchanged (" + KEPT_NOTE.get(key, "") + ")"}
             continue
         if only and key not in only:
             continue
@@ -533,9 +536,8 @@ def main(only):
                      "variant_env_corr_max": round(corr, 3), "variant_band_diff_min_db": round(bdiff, 2),
                      "variants_distinct": distinct, "hit_at_s": HIT.get(key, 0.0),
                      "variant_lufs_spread": round(max(lv) - min(lv), 2), "sources": sorted(B.USED) or ["own synthesis"],
-                     "v2": "REDONE: " + SEC_OF[key],
-                     "licence": ("VCSL + VSCO 2 CE samples: CC0 1.0 (Versilian Studios); synthesis + arrangement: "
-                                 "original (mouthmixer tools/byf_sfx_v2.py)")}
+                     THIS: "REDONE: " + SEC_OF[key],
+                     "licence": LICENCE}
         bad = [f"{r['file']}: {', '.join(r['flags'])}" for r in rows if r["flags"]]
         if max(lv) - min(lv) > 2.0:
             bad.append(f"variant loudness spread {max(lv) - min(lv):.1f} LU")
@@ -576,15 +578,15 @@ def sheet(info):
 <label><input type=radio name="{H.escape(title)}" value=redo> redo</label>
 <input class=note placeholder="which one / what's wrong" data-t="{H.escape(title)}"></section>""")
     kept = ", ".join(f"{k} ({KEPT_NOTE[k]})" for k in KEPT_NOTE)
-    page = f"""<!doctype html><meta charset=utf-8><title>BYF sound effects v2: listening sheet</title>
+    page = f"""<!doctype html><meta charset=utf-8><title>BYF sound effects {THIS}: listening sheet</title>
 <style>body{{font:15px system-ui;max-width:760px;margin:24px auto;padding:0 12px}}section{{border-top:1px solid #ccc;padding:8px 0}}
 h2{{font-size:16px;margin:4px 0}}.m{{color:#666;font-size:12px;margin:2px 0}}.w{{color:#555;font-style:italic;margin:2px 0}}
 .q{{margin:0 8px}}.note{{width:100%;margin-top:4px}}button{{font-size:15px}}</style>
-<h1>Boss Your Friends: sound effects v2 (about 3 minutes)</h1>
-<p>The redo from your notes on v1. Only the redone sounds are here. Headphones, game volume. Press play on each block
+<h1>Boss Your Friends: sound effects {THIS} (about 3 minutes)</h1>
+<p>The redo from your notes on {PREV}. Only the redone sounds are here. Headphones, game volume. Press play on each block
 in order; each sound plays once with a short gap. Mark good or redo, then press <b>copy my notes</b> and paste them to Claude.</p>
 {''.join(rows)}
-<section><h2>Kept from v1 (you marked them good, or did not name them)</h2><p class=m>{H.escape(kept)}</p></section>
+<section><h2>Kept from {PREV} (you marked them good, or did not name them)</h2><p class=m>{H.escape(kept)}</p></section>
 <p><button onclick=copyNotes()>copy my notes</button> <span id=done></span></p>
 <p class=m>All files (every key, kept ones included), their numbers and licences: info.json and notes.md in this folder.</p>
 <script>
@@ -595,7 +597,7 @@ async function playSeq(files, btn){{ if(busy) return; busy=true; btn.disabled=tr
 function copyNotes(){{ const out=[]; document.querySelectorAll('section').forEach(s=>{{ const h=s.querySelector('h2').textContent;
  const c=s.querySelector('input[type=radio]:checked'); const n=s.querySelector('.note'); if(!n) return;
  out.push(h+': '+(c?c.value:'-')+(n.value?' ('+n.value+')':'')); }});
- navigator.clipboard.writeText('BYF SFX v2\\n'+out.join('\\n')).then(()=>document.getElementById('done').textContent='copied'); }}
+ navigator.clipboard.writeText('BYF SFX {THIS}\\n'+out.join('\\n')).then(()=>document.getElementById('done').textContent='copied'); }}
 </script>"""
     (OUT / "index.html").write_text(page, encoding="utf-8")
 
